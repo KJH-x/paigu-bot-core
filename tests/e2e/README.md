@@ -4,14 +4,9 @@ Node `.mjs` + Playwright 的端到端测试。脚本**自带服务启动**：先
 `target/debug/paigu-bot-core.exe run`，再用 Chromium 打开模拟器页面并驱动「选身份 → 设偏移 → 发消息」，
 断言排位与状态。全程只打本地 API/页面，**不连接真实群、不真连 LLM**。
 
-## 依赖安装（在本仓库内，独立于 browser-agent）
+## 依赖安装
 
-```powershell
-npm install
-npx playwright install chromium
-```
-
-`node_modules/` 已被 `.gitignore` 忽略；`package.json` / `package-lock.json` 入库。
+按[安装与测试指南](../../docs/SETUP.md)配置 Rust、Node.js 和 Playwright。运行前在同一终端设置浏览器路径和独立的轮次、消息、事件目录，避免测试写入日常使用的数据目录。
 
 ## 运行
 
@@ -51,7 +46,7 @@ pwsh tests/e2e/run.ps1
 
 ## 用例
 
-每例前经页面「重置模拟会话」（同时清空服务端与页面状态）。
+模拟器用例开始前会重置内存中的排位与页面状态。消息日志仍保留在测试目录。
 
 1. **WS 连接成功**：Gateway 监听且 `clients >= 1`；页面 `window.__simWsReady === true`。
 2. **常规排谷（经真实 WS）**：`成员01`（预存）→ `排 通行证 结城理 1` → `Applied`，`pass_sp/v_jcl` 首格为 `成员01`（`/api/display` + 页面表格）。
@@ -62,7 +57,9 @@ pwsh tests/e2e/run.ps1
 7. **录制→重放一致**：`sim-record --record`（stdin 操作序列）写 `record.jsonl`，`--replay --speed 0` 重放，两次 `/api/display`（去掉 `claim_id` 等易变字段）结果一致。
 8. **`/sim` 静态资源 200**：`/sim`、`/common.js`、`/sim.js`、`/display.css` 均返回 200。
 9. **`PUT /api/config` 冲突 409**：携带陈旧 `revision` 提交 → `409` + `stale_revision`。
-10. **`/api/members` 回退**：seed 缺失时返回 `source=example` 的 5 个占位成员。
-11. **`remote` 数据源**：本地静态服务提供 `rounds/<id>/current`（无 `.json`），`/display?source=remote` 渲染远程快照。
+10. **工作流快照**：检查 `/api/workflow` 的当前轮次、阶段和网关状态。
+11. **`/api/members` 回退**：seed 缺失时返回 `source=example` 的 5 个占位成员。
+12. **重放跳转**：点击示例中第 6 条消息，检查丙前移的标记，回退一步后标记消失。
+13. **`remote` 数据源**：本地静态服务提供 `rounds/<id>/current`（无 `.json`），`/?source=remote` 渲染远程快照。
 
 断言以 `/api/display`（服务端日志/展示）为主，页面转录/表格文本为辅。

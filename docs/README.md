@@ -13,7 +13,7 @@
 | 2 | [DESIGN.md](./DESIGN.md) | **程序设计路线**：架构、目录与文件所有权、配置、商品目录、HTTP API、实时性、部署 | ✅ 全体 |
 | 3 | [REQUIREMENTS.md](./REQUIREMENTS.md) | **功能需求**：检查清单 C1–C7、拼团阶段模型、结算/下单表规则、待定稿公式 | ✅ 全体 |
 | 4 | [INTERFACES.md](./INTERFACES.md) | **接口映射表**：模块/接口/数据契约/需求→接口映射/解耦约束 | ✅ 全体 |
-| 5 | [FUNCTIONAL.md](./FUNCTIONAL.md) | **功能描述**（用户评审主文档）：当前实现的功能（触发→处理→结果 + JSON） | 评审/改功能时 |
+| 5 | [FUNCTIONAL.md](./FUNCTIONAL.md) | **早期功能快照**，现行接口见 [INTERFACES.md](./INTERFACES.md) 第 8 节和源码 | 评审/改功能时 |
 | 6 | [MODULES.md](./MODULES.md) | 模块契约与文件所有权 | ✅ 全体 |
 | 7 | [TASKS.md](./TASKS.md) | 任务拆分（A0–A5、T1–T7）与完成状态 | 领任务时 |
 | 8 | [GAP-ANALYSIS.md](./GAP-ANALYSIS.md) | **差距分析**：现状 vs 需求、任务拆分、Wave 完成状态 | ✅ 全体 |
@@ -49,7 +49,7 @@
 ## 四、当前状态快照
 
 - 详见 [GAP-ANALYSIS.md](./GAP-ANALYSIS.md)（完成状态）与 [TODOS.md](./TODOS.md)（待办）。
-- 快速事实：`cargo test` 139 passed · `cargo build` 0 warning · e2e 11/11 · real-samples/real-xlsx 逐格 ALL PASS · `npm run privacy` OK（真实昵称跟踪文件 0 命中）。
+- [安装、模拟与测试步骤](./SETUP.md)涵盖 Rust 单测、浏览器端到端测试和 Excel 回归所需的环境。
 
 ## 五、归档 / 历史
 
@@ -63,6 +63,6 @@
 
 - [../AGENTS.md](../AGENTS.md) - 仓库级 agent 指南（模块地图 / 常用命令 / 约定 / 红线 / 隐私扫描）
 - [../README.md](../README.md) - 仓库总览与运行方式
-- [../web/README.md](../web/README.md) - 前端（display / admin / sim / replay / settlement）
+- [../web/README.md](../web/README.md) - 页面入口、模拟器、展示与回放
 - [../tests/e2e/README.md](../tests/e2e/README.md) - 端到端测试说明
 - [../simulation-corpus/](../simulation-corpus/) - 语料与回归（`*.public.md` 为可入库脱敏版）

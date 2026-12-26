@@ -1,8 +1,9 @@
 # paigu-bot-core
 
-QQ 机器人拼团排谷系统：**本地做数据处理，远程做展示**。本机接收 QQ 群消息，经 LLM 清理与抽取、确定性引擎排谷计算；排位快照与回放发布到 Cloudflare（R2 + Pages）供成员查看。
+QQ 机器人拼团排谷系统。本机接收 QQ 群消息，通过规则和可选的 LLM 提取认购信息，由确定性引擎计算排位与结算。本地 Web 页面可直接使用，Cloudflare 远程发布尚未接入。
 
-> 定位：**本地处理 + 远程展示**。本地（本机 `部署主机`）负责接入、解析、排谷；远程只负责只读展示。
+首次使用请看 [Windows 安装与使用指南](./docs/SETUP.md)，可先用占位成员在本机模拟排谷。
+
 > 安全红线：`reply_enabled` 默认 `false`，**绝不主动发消息给真实群**（只读拉取成员名单允许）。
 > 必读文档：**[docs/POLICY.md](./docs/POLICY.md)**（业务政策）· **[docs/DESIGN.md](./docs/DESIGN.md)**（程序路线）· **[docs/TASKS.md](./docs/TASKS.md)**（任务拆分）· **[docs/AGENT-RULES.md](./docs/AGENT-RULES.md)**（协作规则）· **[docs/FUNCTIONAL.md](./docs/FUNCTIONAL.md)**（功能描述）· **[docs/MODULES.md](./docs/MODULES.md)**（模块契约与文件所有权）。
 
@@ -20,7 +21,7 @@ QQ 机器人拼团排谷系统：**本地做数据处理，远程做展示**。�
                            ▼
    axum HTTP API 127.0.0.1:21081
      /api/config /api/board /api/display /api/messages /api/sim/* /api/members /api/gateway/status
-     / /admin /sim /replay 与 /web/* 静态页（fallback 目录 web/）
+     / /admin /round /settings /sim /replay /settlement 与 /web/* 静态页
                            ▼
    浏览器展示页（local 数据源，5s 增量轮询）
    ┈┈┈┈（尚未接线）┈┈┈▶ Cloudflare R2(快照/回放) + Pages(静态展示)
@@ -29,33 +30,26 @@ QQ 机器人拼团排谷系统：**本地做数据处理，远程做展示**。�
 - 单进程：Gateway + Pipeline + HTTP API 同进程运行；`run` 模式**不连接 PostgreSQL**。
 - 确定性优先：LLM 只做自然语言 → 结构化；排序/分配/结算由确定性引擎完成，任何 LLM 输出都经校验层。
 - 事件溯源：所有操作记录为不可变事件，最终状态由事件流确定性重放得到。
-- 当前为内存态：事件/快照不持久化，进程重启即丢失（`data/` 仅存成员缓存）。
+- 轮次、消息日志和原始事件分别保存在 `data/rounds/`、`data/messages/` 和 `data/events/`。实时排位在内存中，重启时不会自动从日志恢复。
 
 ## 运行
 
 ```bash
 # 新栈（默认）：Gateway + Pipeline + HTTP API + 每日 19:00 成员拉取
-cargo run -- run
-#   反向 WS   → ws://0.0.0.0:9801（NapCat 主动连入；白名单群 123456789；默认不回复）
+cargo run --locked -- run
+#   反向 WS   → 默认监听 0.0.0.0:9801，同机 NapCat 连接 ws://127.0.0.1:9801
 #   HTTP API  → http://127.0.0.1:21081
-#   展示 /  管理 /admin  模拟 /sim  重放 /replay
-
-# 端到端测试（Playwright，脚本自带 cargo build + 临时服务）
-node tests/e2e/sim.mjs
+#   开团 /round  设置 /settings  展示 /  模拟 /sim  结算 /settlement  重放 /replay
 ```
 
 离线验证（确定性重放；旧 verifier 暂留以支撑语料回归，见 T-24）：
 
 ```bash
 # 确定性重放：商品表 + JSONL 消息队列 → 排结果与报告
-cargo run -- simulate \
+cargo run --locked -- simulate \
   --round-config simulation-corpus/agent-a-normal/round_config.json \
   --queue        simulation-corpus/agent-a-normal/queue.jsonl \
-  --out          simulation-corpus/agent-a-normal/out
-
-# 语料夹具与逐格验证（先经 simulate 生成 out/，再校验；详见对应 README）
-python simulation-corpus/real-xlsx/build_fixtures.py
-node   simulation-corpus/real-samples/verify-samples.mjs simulation-corpus/real-samples
+  --out          data/verify-agent-a-normal
 
 # 隐私/密钥扫描（跟踪文件命中真实昵称/密钥/内网 IP/data·config·xlsx 入库即失败）
 npm run privacy
@@ -69,8 +63,8 @@ npm run privacy
 src/
 ├── main.rs          # 入口分派：run / serve → 新栈；simulate → 离线重放；其余按 run
 ├── bus.rs           # 冻结接口：IncomingEvent / EventSink / PipelineOutcome
-├── settings.rs      # AppConfig + ConfigStore（revision + 热载）
-├── error.rs         # thiserror 错误类型（AppError + 各领域错误）
+├── settings/        # AppConfig + ConfigStore（revision + 热载）与轮次库
+├── services/        # 轮次、展示、成员、消息、重放、快照和结算服务
 ├── gateway/         # OneBot 反向 WS：路由(白名单/drop)、心跳、echo 动作回包、只读动作
 ├── llm/             # DeepSeek 客户端 + 排谷流水线（规则快路径 + LLM 清理/抽取 + 回退）
 ├── api/             # axum 路由：config/board/display/messages/replay/settlement/sim/members + 静态页
@@ -85,7 +79,7 @@ src/
 ├── snapshot_bundle/ # 单一 JSON 快照导出/导入
 ├── messages/        # 消息日志 MessageLog（JSONL + 原始事件）
 └── tests/           # Rust 重放辅助测试
-web/                 # 静态前端：display / admin / sim / replay / settlement + common.js
+web/                 # 静态前端：display / admin / round / settings / sim / replay / settlement
 docs/                # 现行文档（入口 docs/README.md）+ archive/
 tests/e2e/           # Node .mjs Playwright 端到端测试
 scripts/             # 模拟/录制脚本 + 隐私扫描 privacy-scan.mjs
@@ -97,6 +91,7 @@ simulation-corpus/   # 回归语料（只读资产，不得修改）
 ## 配置与热载
 
 - 配置文件：`config/app.json`（gitignored）。首次运行若不存在，会由内嵌的 `config.example.json` 生成。
+- 启动和热载时，若 `active_round_id` 指向的 `data/rounds/<round_id>.json` 存在，会优先读取该轮次。建议在 `/round` 编辑商品和阶段。
 - 存储：`ConfigStore`（`tokio::sync::RwLock<AppConfig>` + `revision`）。
   - `PUT /api/config`：乐观并发，`revision` 不匹配 → `409 stale_revision`；成功则 `revision + 1` 并落盘。
   - 文件变更：`notify` 监听 + 300ms 去抖后自动热载（`revision` 单调，不回退）。
@@ -118,12 +113,12 @@ simulation-corpus/   # 回归语料（只读资产，不得修改）
 - [docs/DESIGN.md](./docs/DESIGN.md) - 程序设计路线（架构/模块/接口/配置/路由/部署）
 - [docs/TASKS.md](./docs/TASKS.md) - 任务拆分与文件所有权
 - [docs/AGENT-RULES.md](./docs/AGENT-RULES.md) - 子 agent 协作规则
-- [docs/FUNCTIONAL.md](./docs/FUNCTIONAL.md) - 功能描述（面向评审，与实现一致）
+- [docs/FUNCTIONAL.md](./docs/FUNCTIONAL.md) - 早期功能快照，现行接口见 [INTERFACES.md](./docs/INTERFACES.md) 第 8 节
 - [docs/MODULES.md](./docs/MODULES.md) - 模块契约与文件所有权
 - [docs/archive/README-legacy.md](./docs/archive/README-legacy.md) - 旧版 README 归档
 
 **语料与前端**
-- [web/README.md](./web/README.md) - 前端说明（display / admin / sim / replay）
+- [web/README.md](./web/README.md) - 页面入口、模拟器、展示与回放
 - [simulation-corpus/VERIFICATION.public.md](./simulation-corpus/VERIFICATION.public.md) - 确定性重放验证报告（脱敏版）
 - [simulation-corpus/CHANGELOG.public.md](./simulation-corpus/CHANGELOG.public.md) - 操作-时间表（脱敏版）
 - [simulation-corpus/real-chat/README.public.md](./simulation-corpus/real-chat/README.public.md) - 真实群聊语料复现（脱敏版）
