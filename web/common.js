@@ -154,7 +154,7 @@
     var prev = null;
     for (i = 0; i < desired.length; i++) {
       var item = desired[i];
-      var k = getKey(item);
+      var k = getKey(item, i);
       seen[k] = true;
       node = existing[k];
       if (!node) {
@@ -180,12 +180,12 @@
     var REASON_META = {
       NewClaimFilled: { cls: 'changed-new', icon: '▲' },
       CancelReleased: { cls: 'changed-release', icon: '▼' },
-      AutoMovedForward: { cls: 'changed-成员32', icon: '↷' },
+      AutoMovedForward: { cls: 'changed-move', icon: '↷' },
       TailSegmentCreated: { cls: 'changed-tail', icon: '⛓' },
       TailSegmentUpdated: { cls: 'changed-tail', icon: '⛓' },
       AdminFixed: { cls: 'changed-admin', icon: '✚' },
       AdminUnlocked: { cls: 'changed-admin', icon: '✚' },
-      RecomputedByRuleChange: { cls: 'changed-成员32', icon: '↻' }
+      RecomputedByRuleChange: { cls: 'changed-move', icon: '↻' }
     };
 
     function setCellClass(node) {

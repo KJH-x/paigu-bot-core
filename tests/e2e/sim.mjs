@@ -542,6 +542,20 @@ function buildCases() {
       },
     },
     {
+      name: '重放按消息跳转并高亮自动前移',
+      fn: async (page, ctx) => {
+        await page.goto(`${ctx.base}/replay?api=${encodeURIComponent(ctx.base)}`);
+        const steps = page.locator('#step-list .step-item');
+        await steps.nth(5).click();
+        assertEq(await page.textContent('#step-count'), '6/' + await steps.count(), '跳转到撤销步骤');
+        const moved = page.locator('#table-view .cell.changed-move');
+        assertEq(await moved.locator('.cell-user').textContent(), '丙', '撤销后丙前移');
+        assertEq(await moved.locator('.badge').textContent(), '↷', '前移标记');
+        await steps.nth(4).click();
+        assertEq(await moved.count(), 0, '回到撤销前应清除前移标记');
+      },
+    },
+    {
       name: 'remote 数据源',
       fn: async (page, ctx) => {
         const url =
