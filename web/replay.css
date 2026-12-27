@@ -1,13 +1,14 @@
 /* 重放步进页专用样式；基础样式复用 display.css。 */
 
-.replay .topbar { align-items: center; }
-.replay .topbar .title-block { display: flex; align-items: baseline; gap: 10px; min-width: 200px; }
-.replay .topbar .title-block .title { font-size: 16px; font-weight: 700; }
-.replay .topbar .title-block .meta { color: var(--muted); font-size: 12px; }
-
+.replay .title { color: var(--muted); font-size: 16px; font-weight: 500; margin-left: 10px; }
+.replay .tools-row { gap: 18px; }
+.replay .tools-row .meta { margin: 0; }
+.replay-content { padding: var(--pad); }
+#ww-toggle { width: 100%; background: var(--panel); border: 0; }
+#table-view .cell { cursor: pointer; }
 .replay-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .replay-controls button { padding: 4px 10px; font-size: 13px; }
-.replay-controls select { padding: 4px 6px; font-size: 13px; }
+.replay-controls select { min-height: 38px; padding: 4px 6px; font-size: 13px; }
 .file-label {
   border: 1px dashed var(--accent);
   color: var(--accent);
@@ -16,7 +17,9 @@
   cursor: pointer;
   font-size: 13px;
 }
-.file-label input { display: none; }
+.file-label { position: relative; min-height: 38px; display: inline-flex; align-items: center; }
+.file-label:focus-within { box-shadow: var(--ring); }
+.file-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 
 .check-bar {
   padding: 8px 12px;
@@ -33,40 +36,30 @@
 .check-bar .diff-list .exp { color: var(--ok); }
 .check-bar .diff-list .act { color: var(--danger); }
 
-.replay-main { display: flex; gap: 12px; align-items: stretch; min-height: 0; }
+.replay-main { display: flex; gap: var(--gap); align-items: start; min-height: 0; }
 
-.replay-sidebar {
-  flex: 0 0 300px;
-  width: 300px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.replay-sidebar .panel-head { position: static; }
+.replay-sidebar { flex: 0 0 30%; width: 30%; }
 #step-list { list-style: none; margin: 0; padding: 6px; overflow: auto; max-height: 70vh; }
 .step-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px minmax(0,1fr) auto;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
+  gap: 3px 10px;
+  padding: 10px;
+  border-radius: 10px;
   cursor: pointer;
   border: 1px solid transparent;
-  line-height: 1.35;
 }
 .step-item:hover { background: var(--panel-2); }
 .step-item.current { background: var(--accent-soft); border-color: var(--accent); }
-.step-item .seq { color: var(--muted); font-family: var(--mono); font-size: 12px; }
-.step-item .who { font-weight: 600; white-space: nowrap; }
-.step-item .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-item .status { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+.step-item .seq { grid-row: 1 / 3; color: var(--muted); font-size: 12px; text-align: center; }
+.step-item .who { font-weight: 600; }
+.step-item .txt { grid-column: 2; color: var(--muted); font-size: 13px; }
+.step-item .status { grid-row: 1 / 3; grid-column: 3; font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 
 .replay-content { flex: 1 1 auto; min-width: 0; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; font-size: 12px; color: var(--muted); }
 .legend .lg { display: inline-flex; align-items: center; gap: 4px; }
 .legend .sw { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; display: inline-block; }
 .legend .sw.new { border-color: var(--ok); background: var(--ok-soft); }
@@ -102,6 +95,8 @@
 
 @media (max-width: 900px) {
   .replay-main { flex-direction: column; }
-  .replay-sidebar { width: auto; flex-basis: auto; }
+  .replay-sidebar, .replay-content { width: 100%; flex-basis: auto; }
+  .replay .tools-row { gap: 8px; }
+  .replay-controls button { flex: auto; }
   #step-list { max-height: 30vh; }
 }

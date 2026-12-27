@@ -2,7 +2,7 @@
 
 QQ 机器人拼团排谷系统。本机接收 QQ 群消息，通过规则和可选的 LLM 提取认购信息，由确定性引擎计算排位与结算。本地 Web 页面可直接使用，Cloudflare 远程发布尚未接入。
 
-首次使用请看 [Windows 安装与使用指南](./docs/SETUP.md)，可先用占位成员在本机模拟排谷。
+首次使用请看 [Windows 安装与启动](./docs/SETUP.md)。打开网页后，按 [排谷网页操作手册](./docs/WEB-GUIDE.md) 用三条模拟消息练习查排位、试算和备份，再配置自己的轮次。
 
 > 安全红线：`reply_enabled` 默认 `false`，**绝不主动发消息给真实群**（只读拉取成员名单允许）。
 > 必读文档：**[docs/POLICY.md](./docs/POLICY.md)**（业务政策）· **[docs/DESIGN.md](./docs/DESIGN.md)**（程序路线）· **[docs/TASKS.md](./docs/TASKS.md)**（任务拆分）· **[docs/AGENT-RULES.md](./docs/AGENT-RULES.md)**（协作规则）· **[docs/FUNCTIONAL.md](./docs/FUNCTIONAL.md)**（功能描述）· **[docs/MODULES.md](./docs/MODULES.md)**（模块契约与文件所有权）。

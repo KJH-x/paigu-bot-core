@@ -22,7 +22,7 @@
     el.className = 'status-badge ' + (kind || '');
     el.innerHTML = '<span class="dot"></span>' + P.esc(text);
   }
-  function setRev() { $('rev-badge').textContent = 'revision ' + (state.revision == null ? '—' : state.revision); }
+  function setRev() { $('rev-badge').textContent = '配置 v' + (state.revision == null ? '—' : state.revision); }
   function val(id) { var el = $(id); return el ? el.value : ''; }
   function checked(id) { var el = $(id); return !!(el && el.checked); }
   function setVal(id, v) { var el = $(id); if (el) el.value = v == null ? '' : v; }
@@ -333,13 +333,6 @@
   /* ------------------------------ 绑定 ------------------------------ */
 
   function init() {
-    $('api').value = P.resolveApiBase();
-    $('api').addEventListener('change', function (e) {
-      var v = P.stripSlash(e.target.value) || P.DEFAULT_API;
-      e.target.value = v;
-      try { window.localStorage.setItem('paigu.display.api', v); } catch (err) { /* ignore */ }
-      load().then(loadMembers).catch(function () {});
-    });
     $('load').addEventListener('click', function () { load().then(loadMembers).catch(function () {}); });
     $('reload').addEventListener('click', reloadDisk);
     $('save').addEventListener('click', save);
@@ -352,8 +345,7 @@
     $('snap-export').addEventListener('click', exportSnapshot);
     $('snap-import').addEventListener('click', importSnapshot);
 
-    load().then(loadMembers).catch(function () {});
-    msg.load();
+    Promise.all([load().then(loadMembers), msg.load()]).then(window.PAIGU_SHELL.applyHash).catch(function () {});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

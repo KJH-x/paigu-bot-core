@@ -33,14 +33,6 @@
     aliasTimer: null
   };
 
-  function apiBase() {
-    try {
-      var s = window.localStorage.getItem('paigu.display.api');
-      if (s) return P.stripSlash(s);
-    } catch (e) { /* ignore */ }
-    return P.resolveApiBase();
-  }
-
   function banner(msg, bad) {
     var b = $('banner');
     b.textContent = msg;
@@ -53,7 +45,7 @@
     el.innerHTML = '<span class="dot"></span>' + esc(text);
   }
   function setRev() {
-    $('rev-badge').textContent = 'revision ' + (state.revision == null ? '—' : state.revision);
+    $('rev-badge').textContent = '配置 v' + (state.revision == null ? '—' : state.revision);
   }
   function val(id) { var el = $(id); return el ? el.value : ''; }
   function setVal(id, v) { var el = $(id); if (el) el.value = v == null ? '' : v; }
@@ -316,7 +308,7 @@
     var head = document.createElement('div');
     head.className = 'single-row single-head';
     head.innerHTML = '<span></span><span>商品名</span><span>原价（分）</span>' +
-      '<span>' + (isSingle ? '上限' : '数量') + '</span><span>别名（锁定后不从商品名更新）</span><span></span>';
+      '<span>' + (isSingle ? '总上限' : '数量') + '</span><span>别名（锁定后不从商品名更新）</span><span></span>';
     host.appendChild(head);
 
     list.forEach(function (entry, k) {
@@ -331,7 +323,7 @@
     row.setAttribute('data-idx', String(idx));
     var maxq = isSingle
       ? '<input data-scope="item" data-f="max_quantity" data-idx="' + idx + '" type="number" min="0" value="' +
-        (it.max_quantity == null ? '' : esc(it.max_quantity)) + '" placeholder="上限" />'
+        (it.max_quantity == null ? '' : esc(it.max_quantity)) + '" placeholder="总上限" />'
       : '<span class="hint" title="整盒无单领上限">—</span>';
     row.innerHTML =
       '<span class="rownum">#' + rownum + '</span>' +
@@ -365,26 +357,26 @@
     head.className = 'cat-item-head';
     head.innerHTML = '<span class="idx">商品 #' + (idx + 1) + '</span>' +
       '<label class="row tight"><span class="hint">种类</span><select data-scope="item" data-f="kind" data-idx="' + idx + '">' + kindOpts + '</select></label>' +
-      '<span class="derived">推导 class：<b>' + derived + '</b>' + (derived === 'A' ? '（阶段受限）' : '（不限）') + '</span>' +
+      '<span class="derived"><b>' + derived + ' 类</b></span>' +
       '<span class="spacer" style="flex:1"></span>' +
-      (meta.variants ? '<button type="button" class="small" data-act="add-variant" data-idx="' + idx + '">添加变体</button>' : '') +
+      (meta.variants ? '<button type="button" class="small" data-act="add-variant" data-idx="' + idx + '">添加款式</button>' : '') +
       '<button type="button" class="danger small" data-act="del-item" data-idx="' + idx + '">删除商品</button>';
     card.appendChild(head);
 
     var grid = document.createElement('div');
     grid.className = 'cat-grid';
     grid.innerHTML =
-      '<label class="field"><span>item_id</span><input data-scope="item" data-f="item_id" data-idx="' + idx + '" value="' + esc(it.item_id) + '" /></label>' +
-      '<label class="field"><span>商品名 name</span><input data-scope="item" data-f="name" data-idx="' + idx + '" value="' + esc(it.name) + '" placeholder="商品名" /></label>' +
-      '<label class="field"><span>原价 unit_price_cents（分）</span><input data-scope="item" data-f="unit_price_cents" data-idx="' + idx + '" type="number" step="1" value="' + esc(it.unit_price_cents) + '" /></label>' +
+      '<label class="field"><span>商品标识</span><input data-scope="item" data-f="item_id" data-idx="' + idx + '" value="' + esc(it.item_id) + '" /></label>' +
+      '<label class="field"><span>商品名</span><input data-scope="item" data-f="name" data-idx="' + idx + '" value="' + esc(it.name) + '" placeholder="商品名" /></label>' +
+      '<label class="field"><span>原价（分）</span><input data-scope="item" data-f="unit_price_cents" data-idx="' + idx + '" type="number" step="1" value="' + esc(it.unit_price_cents) + '" /></label>' +
       (it.kind === 'single'
-        ? '<label class="field"><span>单领上限 max_quantity</span><input data-scope="item" data-f="max_quantity" data-idx="' + idx + '" type="number" min="0" value="' + (it.max_quantity == null ? '' : esc(it.max_quantity)) + '" /></label>'
+        ? '<label class="field"><span>单领总上限</span><input data-scope="item" data-f="max_quantity" data-idx="' + idx + '" type="number" min="0" value="' + (it.max_quantity == null ? '' : esc(it.max_quantity)) + '" /></label>'
         : '');
     card.appendChild(grid);
 
     var aliasRow = document.createElement('div');
     aliasRow.style.marginTop = '8px';
-    aliasRow.innerHTML = '<div class="hint" style="margin-bottom:3px">商品别名（LLM 建议针对此层；锁定后不参与）</div>' +
+    aliasRow.innerHTML = '<div class="hint" style="margin-bottom:3px">商品别名（锁定后跳过 AI 建议）</div>' +
       aliasWrapHtml('item', idx, null, it.aliases, it.__locked);
     card.appendChild(aliasRow);
 
@@ -397,19 +389,24 @@
         var clsC = fin > 0 ? ' price-pos' : (fin < 0 ? ' price-neg' : '');
         return '<tr data-vi="' + vi + '">' +
           '<td class="vid" title="自动生成，不可编辑">' + esc(v.variant_id || '(空)') + '</td>' +
-          '<td class="vname">' + cfNameHtml('variant', idx, vi, 'name', v.name, '', ' placeholder="变体名"') + '</td>' +
+          '<td class="vname">' + cfNameHtml('variant', idx, vi, 'name', v.name, '', ' placeholder="款式名"') + '</td>' +
           '<td class="pcell"><input class="variant-price-base" data-scope="variant" data-f="unit_price_cents" data-idx="' + idx + '" data-vi="' + vi + '" type="number" step="1" value="' + esc(v.unit_price_cents) + '" title="原价 A" /></td>' +
           '<td class="pcell"><input class="variant-price-adjust' + clsB + '" data-scope="variant" data-f="adjust_cents" data-idx="' + idx + '" data-vi="' + vi + '" type="text" inputmode="numeric" value="' + esc(adjStr(v.adjust_cents)) + '" title="调价 B" /></td>' +
           '<td class="pcell"><input class="variant-price-final' + clsC + '" data-scope="variant" data-f="final" data-idx="' + idx + '" data-vi="' + vi + '" type="text" inputmode="numeric" value="' + esc(fin) + '" title="最终价 C = A + B" /></td>' +
           '<td class="pcell"><input data-scope="variant" data-f="capacity" data-idx="' + idx + '" data-vi="' + vi + '" type="number" min="0" value="' + (v.capacity == null ? '' : esc(v.capacity)) + '" placeholder="上限" /></td>' +
           '<td>' + aliasWrapHtml('variant', idx, vi, v.aliases, v.__locked) + '</td>' +
-          '<td><button type="button" class="danger small" data-act="del-variant" data-idx="' + idx + '" data-vi="' + vi + '">×</button></td>' +
+          '<td><button type="button" class="danger small" aria-label="删除款式" data-act="del-variant" data-idx="' + idx + '" data-vi="' + vi + '">×</button></td>' +
           '</tr>';
       }).join('');
       wrap.innerHTML = '<table class="vtable"><thead><tr>' +
-        '<th>变体 ID（只读·自动）</th><th>名称</th><th>原价 A</th><th>调价 B</th><th>最终价 C</th><th>上限</th><th>别名</th><th>操作</th>' +
+        '<th>款式标识（自动生成）</th><th>名称</th><th>原价 A</th><th>调价 B</th><th>最终价 C</th><th>上限</th><th>别名</th><th>操作</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table>' +
-        '<div class="hint">A/B/C 联动：改 A 或 B ⇒ C 变；改 C ⇒ B 变；A 永不联动。<span class="price-pos">+ 红</span> / <span class="price-neg">- 蓝</span>。数量限制按整盒/整体处理，故已移除 box_size 与 pieces。</div>';
+        '<div class="hint">原价 A + 调价 B = 最终价 C。<span class="price-pos">+ 红</span> / <span class="price-neg">- 蓝</span>。</div>';
+      // Show the table headings next to their fields when a variant wraps on mobile.
+      var headings = wrap.querySelectorAll('th');
+      wrap.querySelectorAll('td:not(:first-child):not(:last-child)').forEach(function (td) {
+        td.dataset.label = headings[td.cellIndex].textContent;
+      });
       card.appendChild(wrap);
     } else {
       var hint = document.createElement('div');
@@ -828,19 +825,19 @@
     var active = !!r.active;
     var card = document.createElement('div');
     card.className = 'round-card' + (active ? ' active' : '');
-    var updated = r.updated_at ? String(r.updated_at).replace('T', ' ').slice(0, 19) : '—';
+    var updated = r.updated_at ? new Date(r.updated_at).toLocaleString() : '—';
     var actions =
-      '<button type="button" class="small" data-act="activate" data-mode="continue" data-id="' + esc(r.round_id) + '">激活(continue)</button>' +
-      '<button type="button" class="small" data-act="activate" data-mode="fresh" data-id="' + esc(r.round_id) + '">激活并清空(fresh)</button>' +
-      '<button type="button" class="small" data-act="activate" data-mode="replay" data-id="' + esc(r.round_id) + '">激活并重放(replay)</button>' +
-      '<button type="button" class="small" data-act="check" data-id="' + esc(r.round_id) + '">校验</button>' +
+      '<button type="button" class="small" data-act="activate" data-mode="continue" data-id="' + esc(r.round_id) + '">沿用排位</button>' +
+      '<button type="button" class="small" data-act="activate" data-mode="fresh" data-id="' + esc(r.round_id) + '">清空后开始</button>' +
+      '<button type="button" class="small" data-act="activate" data-mode="replay" data-id="' + esc(r.round_id) + '">清空并重放</button>' +
+      '<button type="button" class="small" data-act="check" data-id="' + esc(r.round_id) + '">校验商品</button>' +
       '<button type="button" class="danger small" data-act="del-round" data-id="' + esc(r.round_id) + '"' + (active ? ' disabled title="激活中不可删除"' : '') + '>删除</button>';
     card.innerHTML =
       '<div class="rc-main">' +
       '<div class="rc-title">' + esc(r.title || r.round_id) + (active ? '<span class="badge-active">激活中</span>' : '') + '</div>' +
-      '<div class="rc-id">round_id：' + esc(r.round_id) + '</div>' +
-      '<div class="rc-meta">group_id ' + esc(r.group_id || '—') + ' · 商品 ' + esc(r.items == null ? '—' : r.items) +
-      ' · 变体 ' + esc(r.variants == null ? '—' : r.variants) + ' · 更新 ' + esc(updated) + '</div>' +
+      '<div class="rc-id">标识 ' + esc(r.round_id) + '</div>' +
+      '<div class="rc-meta">群号 ' + esc(r.group_id || '—') + ' · 商品 ' + esc(r.items == null ? '—' : r.items) +
+      ' · 款式 ' + esc(r.variants == null ? '—' : r.variants) + ' · 更新 ' + esc(updated) + '</div>' +
       '</div>' +
       '<div class="rc-actions">' + actions + '</div>';
 
@@ -881,6 +878,7 @@
       if (mode === 'replay' && res && res.replayed) {
         banner('重放完成：version=' + (res.version == null ? '?' : res.version), false);
       }
+      window.PAIGU_SHELL.refresh();
       return load().then(loadRounds);
     }).catch(function (err) {
       setConn('bad', '切换失败');
@@ -923,7 +921,7 @@
 
   function createRound() {
     var id = val('rd-new-id').trim();
-    if (!id) { banner('请填写 round_id', true); return; }
+    if (!id) { banner('请填写轮次标识', true); return; }
     var body = { round_id: id, title: val('rd-new-title').trim() || undefined };
     var copy = val('rd-new-copy');
     if (copy) body.copy_from = copy;
@@ -961,8 +959,8 @@
     var e = M.localInputToMs(val('rd-end'));
     var el = $('rd-window-ms');
     if (!el) return;
-    el.textContent = 'start_ms=' + (s == null ? '—' : s) + '（' + (s == null ? '—' : relDay(s)) + '） · ' +
-      'end_ms=' + (e == null ? '—' : e) + '（' + (e == null ? '—' : relDay(e)) + '）';
+    el.textContent = s && e ? '优先时段仅限预存成员排谷 · ' + relDay(s) + ' 至 ' + relDay(e) : '未设置完整的优先时段';
+    el.title = 'start_ms=' + s + ' · end_ms=' + e;
   }
 
   function applyToForm(cfg) {
@@ -988,7 +986,7 @@
     renderPhases();
 
     state.activeRoundId = cfg.active_round_id || rd.round_id;
-    $('rd-active-info').textContent = rd.round_id ? ('round_id=' + rd.round_id) : '';
+    $('rd-active-info').textContent = rd.round_id ? ('标识 ' + rd.round_id) : '';
   }
 
   function collectConfig() {
@@ -1026,7 +1024,7 @@
       $('form').classList.remove('hidden');
       $('loading').classList.add('hidden');
     }).catch(function (err) {
-      banner('无法载入配置：' + P.errorText(err) + '。请确认本地服务已在 ' + apiBase() + ' 运行。', true);
+      banner('无法载入配置：' + P.errorText(err) + '。请确认本地服务已在 ' + P.resolveApiBase() + ' 运行。', true);
       setConn('bad', '未连接');
       $('loading').textContent = '配置载入失败（API 未就绪）';
       throw err;
@@ -1048,7 +1046,8 @@
         hideBanner();
       }
       setRev();
-      P.toast('配置已保存，revision ' + state.revision, 'ok');
+      window.PAIGU_SHELL.refresh();
+      P.toast('配置已保存，版本 ' + state.revision, 'ok');
     }).catch(function (err) {
       if (err.status === 409) {
         banner('配置冲突（HTTP 409）：服务器 revision 已变化，你的改动未保存。请点「重新载入」获取最新配置后重编辑。', true);
@@ -1076,9 +1075,12 @@
     row.style.marginBottom = '6px';
 
     var sel = document.createElement('select');
+    sel.setAttribute('aria-label', '阶段');
+    var labels = { Phase0: '开团前 · 暂停排谷', PhaseI: '第一阶段 · 仅 B 类',
+      PhaseII: '优先排谷 · A 类限优先成员', PhaseIII: '全员可改', Settling: '结算中', Locked: '已锁定' };
     PHASE_OPTIONS.forEach(function (ph) {
       var op = document.createElement('option');
-      op.value = ph; op.textContent = ph;
+      op.value = ph; op.textContent = labels[ph];
       sel.appendChild(op);
     });
     sel.value = PHASE_OPTIONS.indexOf(p.phase) >= 0 ? p.phase : 'Phase0';
@@ -1087,11 +1089,13 @@
 
     var start = document.createElement('input');
     start.type = 'datetime-local';
+    start.setAttribute('aria-label', '阶段开始');
     start.value = M.msToLocalInput(p.start_ms);
     row.appendChild(start);
 
     var end = document.createElement('input');
     end.type = 'datetime-local';
+    end.setAttribute('aria-label', '阶段结束');
     end.value = M.msToLocalInput(p.end_ms);
     row.appendChild(end);
 
@@ -1117,7 +1121,7 @@
 
     var del = document.createElement('button');
     del.className = 'danger small';
-    del.textContent = '×';
+    del.textContent = '移除阶段';
     del.addEventListener('click', function () { state.phases.splice(i, 1); renderPhases(); });
     row.appendChild(del);
     return row;
@@ -1131,7 +1135,7 @@
     if (!state.phases.length) {
       var e = document.createElement('div');
       e.className = 'hint';
-      e.textContent = '暂无阶段时间窗（空 = 不限制）';
+      e.textContent = '还没有阶段安排。可通过「添加阶段」配置各阶段的起止时间。';
       host.appendChild(e);
     }
   }
@@ -1139,13 +1143,6 @@
   /* ------------------------------ 事件绑定 ------------------------------ */
 
   function bind() {
-    $('api').value = apiBase();
-    $('api').addEventListener('change', function (e) {
-      var v = P.stripSlash(e.target.value) || P.DEFAULT_API;
-      e.target.value = v;
-      try { window.localStorage.setItem('paigu.display.api', v); } catch (err) { /* ignore */ }
-      load().catch(function () {});
-    });
     $('load').addEventListener('click', function () { load().catch(function () {}); });
     $('reload').addEventListener('click', reloadDisk);
     $('save').addEventListener('click', save);
@@ -1168,11 +1165,13 @@
       paintConflicts();
     });
     $('alias-llm-btn').addEventListener('click', suggestAliases);
-    $('item-add').addEventListener('click', function () { openTempAt($('item-add-end'), state.items.length, false); });
-    $('item-add-end').addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('[data-act]')) return;
-      openTempAt($('item-add-end'), state.items.length, false);
-    });
+    function addItem() {
+      var anchor = $('item-add-end');
+      openTempAt(anchor, state.items.length, false);
+      anchor.__temp.querySelector('select').focus();
+    }
+    $('item-add').addEventListener('click', addItem);
+    $('item-add-end').addEventListener('click', addItem);
 
     var items = $('items');
     items.addEventListener('input', onInput);
@@ -1184,8 +1183,7 @@
 
   function init() {
     bind();
-    loadRounds();
-    load().catch(function () {});
+    Promise.all([loadRounds(), load()]).then(window.PAIGU_SHELL.applyHash).catch(function () {});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

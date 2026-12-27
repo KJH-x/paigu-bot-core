@@ -6,26 +6,23 @@
   var root = document.documentElement;
 
   var ICON = {
-    logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l9-4 9 4-9 4-9-4z"/><path d="M3 7.5v9l9 4 9-4v-9"/><path d="M12 11.5v9"/></svg>',
+    logo: '<svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><path fill="#086d60" d="M3 13 19 5l17 8v18l-16 7L3 31z"/><path fill="#5bc6a2" d="m3 13 17 7.5L36 13 19 5zM3 13l17 7.5V38L3 31z"/><path fill="#ffd280" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M20 1q1.2 9 9 10-7.8 1-9 10-1-9-9-10 8-1 9-10Z"/><path fill="#fff" d="m24 23 8-3.5v3L24 26Z"/></svg>',
     flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-1.6 4L16 12H5"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>',
     calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/><path d="M8.5 18.5h7"/></svg>',
-    cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.4 12.4a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 7H6"/></svg>',
     replay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.8-6.3"/><path d="M3 4v5h5"/><path d="M12 8.5V12l2.8 1.8"/></svg>',
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4l1.4-1.4M18 6l1.4-1.4"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
   };
 
   var STEPS = [
-    { n: 1, label: '开团', href: 'round.html', icon: 'flag', title: '开团 · 轮次与商品（round）' },
-    { n: 2, label: '排谷', href: 'display.html', icon: 'grid', title: '排谷 · 排位/消息/名单' },
-    { n: 3, label: '结算', href: 'settlement.html', icon: 'calc', title: '结算 · 试算' },
-    { n: 4, label: '下单', href: 'settlement.html#order', icon: 'cart', title: '下单 / 锁定' },
-    { n: 5, label: '复盘', href: 'replay.html', icon: 'replay', title: '复盘 · 重放' }
+    { n: 2, label: '排谷现场', href: 'display.html', icon: 'grid' },
+    { n: 1, label: '开团准备', href: 'round.html', icon: 'flag' },
+    { n: 3, label: '结算试算', href: 'settlement.html', icon: 'calc' },
+    { n: 5, label: '复盘', href: 'replay.html', icon: 'replay' }
   ];
-
-  var PAGE_DEFAULT = { index: 2, display: 2, sim: 2, admin: 1, round: 1, settings: 1, settlement: 3, replay: 5 };
-
+  var page = document.body.dataset.page;
+  var PAGE_DEFAULT = { display: 2, round: 1, settlement: 3, replay: 5 };
   var state = { workflow: null, ok: false, step: null, timer: null };
   var listeners = [];
 
@@ -72,24 +69,7 @@
 
   setTheme(readTheme(), false);
 
-  function pageName() {
-    var p = (window.location.pathname || '').split('/').pop();
-    return p && p.indexOf('.') > -1 ? p : (p || 'index.html');
-  }
-
-  function pageDefault() {
-    var p = pageName().replace(/\.html$/i, '');
-    return PAGE_DEFAULT[p] || 2;
-  }
-
   function apiBase() {
-    if (!window.PAIGU) return '';
-    var q = window.PAIGU.qs('api');
-    if (q) return window.PAIGU.stripSlash(q);
-    try {
-      var s = window.localStorage.getItem('paigu.display.api');
-      if (s) return window.PAIGU.stripSlash(s);
-    } catch (e) { /* ignore */ }
     return window.PAIGU.resolveApiBase();
   }
 
@@ -101,6 +81,10 @@
   function renderBadges(wf, down) {
     var host = $('wf-status');
     if (!host) return;
+    var context = $('round-context');
+    if (context) {
+      context.textContent = wf ? (wf.title || wf.round_id) + ' · ' + phaseText(wf) : '工作流未连接';
+    }
     if (down || !wf) {
       host.innerHTML = badge('wf-api', 'bad', '未连接', true) +
         '<span class="status-badge">工作流不可用</span>';
@@ -111,9 +95,7 @@
     var listenKind = gw.listening === true ? 'ok' : (gw.listening === false ? 'warn' : '');
     var version = wf.version != null ? wf.version : '—';
     var locked = !!wf.locked;
-    var phase = wf.phase == null
-      ? badge('wf-phase', 'warn', '阶段未配置', true)
-      : badge('wf-phase', 'ok', wf.phase_label || wf.phase, true);
+    var phase = badge('wf-phase', '', phaseText(wf), false);
     host.innerHTML =
       badge('wf-api', 'ok', 'API 正常', true) +
       badge('wf-clients', listenKind, 'NapCat ' + clients, true) +
@@ -122,42 +104,19 @@
       phase;
   }
 
-  /** 流程进度（弱标记）：由 /api/workflow 的 phase/locked 推导，**不**决定「当前模块」高亮。 */
-  function phaseStep(wf) {
-    if (!wf) return null;
-    if (wf.locked === true) return 4;
-    var p = String(wf.phase == null ? '' : wf.phase).toLowerCase();
-    if (p === 'locked') return 4;
-    if (p === 'settling') return 3;
-    if (p === 'phasei' || p === 'phase1' || p === 'phaseii' || p === 'phase2' ||
-        p === 'phaseiii' || p === 'phase3') return 2;
-    if (p === 'phase0') return 1;
-    return null;
+  function phaseText(wf) {
+    if (wf.locked) return '已锁定';
+    var label = wf.phase === 'phase1' ? '仅 B 类可排' : wf.phase_label;
+    if (!label) label = wf.phases_configured ? '当前无阶段' : '未设置阶段';
+    return label + (wf.priority_window && wf.priority_window.active ? ' · 优先时段' : '');
   }
 
-  /** 「当前模块」高亮（唯一的强样式）。 */
   function setActiveStep(n) {
-    if (n == null) return;
     state.step = n;
-    var i;
-    var steps = document.querySelectorAll('#wf-stepper .step');
-    for (i = 0; i < steps.length; i++) {
-      steps[i].classList.toggle('active', +steps[i].getAttribute('data-step') === n);
-    }
-    var tabs = document.querySelectorAll('.mobile-tabs .mtab');
-    for (i = 0; i < tabs.length; i++) {
-      tabs[i].classList.toggle('active', +tabs[i].getAttribute('data-step') === n);
-    }
-  }
-
-  /** 阶段进度（弱元素）：细下划线 + 小圆点，避免与 hover / active 争抢注意力。 */
-  function setPhaseProgress(n) {
-    var steps = document.querySelectorAll('#wf-stepper .step');
-    for (var i = 0; i < steps.length; i++) {
-      var sn = +steps[i].getAttribute('data-step');
-      steps[i].classList.toggle('phase-now', n != null && sn === n);
-      steps[i].classList.toggle('phase-done', n != null && sn < n);
-    }
+    document.querySelectorAll('#wf-stepper .step').forEach(function (link) {
+      if (+link.dataset.step === n) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
   }
 
   function emit() {
@@ -174,13 +133,11 @@
       state.workflow = wf;
       state.ok = true;
       renderBadges(wf, false);
-      setPhaseProgress(phaseStep(wf));
       emit();
     }).catch(function () {
       state.workflow = null;
       state.ok = false;
       renderBadges(null, true);
-      setPhaseProgress(null);
       emit();
     });
   }
@@ -193,71 +150,79 @@
     }, WORKFLOW_MS);
   }
 
-  function renderStepper() {
-    var host = $('wf-stepper');
-    if (!host) return;
-    var html = '';
-    for (var i = 0; i < STEPS.length; i++) {
-      var s = STEPS[i];
-      html += '<a class="step" data-step="' + s.n + '" href="' + s.href + '" title="' + esc(s.title || s.label) + '">' +
-        '<span class="num">' + s.n + '</span>' +
-        '<span class="lbl">' + esc(s.label) + '</span>' +
-        '</a>';
-    }
-    host.innerHTML = html;
+  // Keep the chosen instance when following links between static pages.
+  function updateLinks() {
+    document.querySelectorAll('.site-header a, .nav-card').forEach(function (link) {
+      var url = new URL(link.href);
+      ['api', 'ws'].forEach(function (key) {
+        var value = window.PAIGU.qs(key);
+        if (value) url.searchParams.set(key, value);
+      });
+      link.href = url.href;
+    });
   }
 
-  function renderMobileTabs() {
-    var nav = $('mobile-tabs');
-    if (!nav) {
-      nav = document.createElement('nav');
-      nav.id = 'mobile-tabs';
-      nav.className = 'mobile-tabs';
-      document.body.appendChild(nav);
-    }
-    var html = '';
-    for (var i = 0; i < STEPS.length; i++) {
-      var s = STEPS[i];
-      html += '<a class="mtab" data-step="' + s.n + '" href="' + s.href + '">' +
-        '<span class="ic">' + ICON[s.icon] + '</span>' +
-        '<span class="mlbl">' + esc(s.label) + '</span>' +
-        '</a>';
-    }
-    nav.innerHTML = html;
-  }
-
-  function samePage(href) {
-    var h = String(href || '').split('#')[0];
-    return !h || h === pageName();
+  function renderHeader() {
+    var header = document.querySelector('.site-header');
+    var sourceFields = Array.from(header.children);
+    var links = STEPS.map(function (s) {
+      return '<a class="step" data-step="' + s.n + '" href="' + s.href + '">' +
+        ICON[s.icon] + '<span>' + s.label + '</span></a>';
+    }).join('');
+    header.innerHTML = `
+      <div class="rail">
+        <a class="brand" href="index.html" aria-label="排谷工作台">${ICON.logo}排谷</a>
+        <nav id="wf-stepper" aria-label="主导航">${links}</nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换主题"></button>
+        <details id="tools" class="tools">
+          <summary>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/>
+              <circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>
+            </svg>
+            工具
+          </summary>
+          <div class="tool-menu">
+            <nav aria-label="工具导航">
+              <a href="settings.html">系统设置</a>
+              <a href="sim.html">消息模拟器</a>
+              <a href="admin.html">管理概览</a>
+              <a href="settlement.html#order">下单表</a>
+            </nav>
+            <label id="api-wrap" class="field"><span>API 地址（更改后重新载入页面）</span>
+              <input id="api" type="url" placeholder="http://127.0.0.1:21081" />
+            </label>
+            <div id="wf-status" class="wf-status"></div>
+          </div>
+        </details>
+      </div>`;
+    $('api-wrap').before(...sourceFields);
+    var tools = $('tools');
+    document.addEventListener('click', function (e) {
+      if (!tools.contains(e.target) || e.target.closest('a')) tools.open = false;
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && tools.open) {
+        tools.open = false;
+        tools.querySelector('summary').focus();
+      }
+    });
+    updateLinks();
   }
 
   function applyHash() {
     var h = (window.location.hash || '').replace(/^#/, '');
+    document.querySelectorAll('.section-nav a').forEach(function (link) {
+      if (link.hash === '#' + h) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
     if (!h) return;
     var el = null;
     try { el = document.getElementById(h); } catch (e) { return; }
     if (!el) return;
-    if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
     el.classList.add('hash-focus');
     window.setTimeout(function () { el.classList.remove('hash-focus'); }, 1500);
-  }
-
-  function bindNav() {
-    var nodes = document.querySelectorAll('#wf-stepper .step, .mobile-tabs .mtab, .section-nav a');
-    for (var i = 0; i < nodes.length; i++) {
-      nodes[i].addEventListener('click', function (e) {
-        var a = e.target && e.target.closest ? e.target.closest('a') : null;
-        if (!a) return;
-        var href = a.getAttribute('href') || '';
-        if (!samePage(href)) return;
-        e.preventDefault();
-        var idx = href.indexOf('#');
-        var hash = idx >= 0 ? href.slice(idx + 1) : '';
-        if (hash) window.location.hash = hash;
-        else if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
-        applyHash();
-      });
-    }
   }
 
   function initCollapse() {
@@ -281,7 +246,9 @@
     if (!btns.length) return;
     function activate(name) {
       for (var i = 0; i < btns.length; i++) {
-        btns[i].classList.toggle('active', btns[i].getAttribute('data-col-target') === name);
+        var selected = btns[i].dataset.colTarget === name;
+        btns[i].classList.toggle('active', selected);
+        btns[i].setAttribute('aria-pressed', selected);
       }
       var cols = document.querySelectorAll('[data-col]');
       for (var j = 0; j < cols.length; j++) {
@@ -457,20 +424,27 @@
 
   function init() {
     installMermaidLite();
-    renderStepper();
-    renderMobileTabs();
+
     renderBadges(null, true);
-    setActiveStep(pageDefault());
+    setActiveStep(PAGE_DEFAULT[page]);
     wireThemeToggle();
     initCollapse();
     initColTabs();
-    bindNav();
+
     window.addEventListener('hashchange', applyHash);
     var apiInput = $('api');
-    if (apiInput) {
-      if (!apiInput.value) apiInput.value = apiBase();
-      apiInput.addEventListener('change', function () { fetchWorkflow(); });
-    }
+    apiInput.value = apiBase();
+    apiInput.addEventListener('change', function () {
+      var base = window.PAIGU.stripSlash(apiInput.value.trim()) || window.PAIGU.DEFAULT_API;
+      if (base === apiBase()) return;
+      var url = new URL(window.location.href);
+      url.searchParams.set('api', base);
+      try {
+        window.localStorage.setItem(page === 'sim' ? 'paigu.sim.api' : 'paigu.display.api', base);
+      } catch (e) { /* The URL also carries this selection. */ }
+      // Switching services must not carry the previous service's editable state.
+      window.location.assign(url.href);
+    });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) fetchWorkflow();
     });
@@ -484,7 +458,7 @@
 
   /**
    * 相对日提示：`周几 + 前天/昨天/今天/明天/后天`（仅这几种），
-   * 其他情况显示 `X 天前 / X 天后`；附带 HH:MM。
+   * 其他日期显示月日和时间。
    */
   function relDay(ms) {
     var t = Number(ms);
@@ -500,7 +474,7 @@
     else if (diff === 0) rel = '今天';
     else if (diff === 1) rel = '明天';
     else if (diff === 2) rel = '后天';
-    else rel = Math.abs(diff) + ' 天' + (diff < 0 ? '前' : '后');
+    else rel = (d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '/') + (d.getMonth() + 1) + '/' + d.getDate();
     var wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
     return wd + ' ' + rel + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
@@ -511,7 +485,8 @@
       return { ok: state.ok, workflow: state.workflow, step: state.step };
     },
     setActiveStep: setActiveStep,
-    setPhaseProgress: setPhaseProgress,
+    applyHash: applyHash,
+    phaseText: phaseText,
     relDay: relDay,
     onWorkflow: function (fn) {
       if (typeof fn !== 'function') return function () {};
@@ -535,5 +510,7 @@
     else fn();
   }
 
+  // All pages use defer. Build the shared controls before page-specific listeners run.
+  renderHeader();
   onReady(init);
 })();

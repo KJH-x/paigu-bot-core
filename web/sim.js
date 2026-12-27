@@ -87,7 +87,7 @@
     var next = P.normalizeBoard(payload, state.meta);
     var changeMap = P.normalizeChanged(payload);
     var auto = P.diffBoardItems(state.items, next);
-    for (var k in auto) if (!changeMap[k]) changeMap[k] = auto[k];
+    for (var k in auto) if (!changeMap[k] || !changeMap[k].reason) changeMap[k] = auto[k];
     state.items = next;
     renderBoard(next, changeMap);
   }
@@ -503,17 +503,6 @@
     window.__simWsReady = false;
     boardRenderer = P.createBoardRenderer($('board'));
 
-    if (!P.qs('api')) {
-      var storedApi = readStore('api');
-      if (storedApi) state.apiBase = P.stripSlash(storedApi);
-    }
-    $('api').value = state.apiBase;
-    $('api').addEventListener('change', function (e) {
-      state.apiBase = P.stripSlash(e.target.value) || P.DEFAULT_API;
-      e.target.value = state.apiBase;
-      store('api', state.apiBase);
-      P.toast('API 地址已更新');
-    });
 
     if (!P.qs('ws')) {
       var storedWs = readStore('ws');
