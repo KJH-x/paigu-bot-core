@@ -869,7 +869,7 @@
   function activateRound(id, mode) {
     if (!id) return;
     if (mode === 'fresh' && !window.confirm('激活并清空 ' + id + '：将重置内存排位，确认？')) { renderRounds(); return; }
-    if (mode === 'replay' && !window.confirm('激活并重放 ' + id + '：将重置并自动计算重放，确认？')) { renderRounds(); return; }
+    if (mode === 'replay' && !window.confirm('激活并重放 ' + id + '，重算成功后将替换现场排位。没有历史消息时排位为空。确认继续？')) { renderRounds(); return; }
     setConn('busy', '切换中…');
     P.post('/api/rounds/' + encodeURIComponent(id) + '/activate', { mode: mode }).then(function (res) {
       hideBanner();

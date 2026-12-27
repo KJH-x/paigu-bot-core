@@ -11,6 +11,7 @@
     refreshMs: P.INLINE.refreshMs || 3000,
     version: 0,
     lastSeq: 0,
+    liveGeneration: null,
     meta: null,
     config: null,
     groupId: '',
@@ -451,7 +452,15 @@
   function pollOnce() {
     if (state.inFlight) return;
     state.inFlight = true;
-    P.get('/api/display?since=' + encodeURIComponent(state.lastSeq)).then(function (payload) {
+    var query = '/api/display?since=' + state.lastSeq;
+    if (state.liveGeneration != null) query += '&generation=' + state.liveGeneration;
+    P.get(query).then(function (payload) {
+      if (state.liveGeneration != null && payload.generation !== state.liveGeneration) {
+        state.lastSeq = 0;
+        state.turns = state.turns.filter(function (turn) { return turn.pending; });
+        renderTurns();
+      }
+      state.liveGeneration = payload.generation;
       if (payload && payload.board !== undefined) applyBoardPayload(payload);
       if (payload && payload.messages) reconcileMessages(payload.messages);
       if (payload && payload.version != null) setVersion(payload.version);

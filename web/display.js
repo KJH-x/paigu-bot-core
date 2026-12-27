@@ -22,6 +22,8 @@
     timer: null,
     inFlight: false,
     generation: 0,
+    liveGeneration: null,
+    lastSeq: 0,
     failures: 0,
     loaded: false,
     lastUpdate: 0
@@ -225,6 +227,13 @@
 
   function applyPayload(payload) {
     if (!payload) return;
+    var replaced = state.liveGeneration != null && payload.generation !== state.liveGeneration;
+    state.liveGeneration = payload.generation;
+    if (replaced) {
+      state.loaded = false;
+      state.lastSeq = 0;
+      smart.reset();
+    }
     if (state.loaded && payload.changed === false && payload.version != null && payload.version === state.version) {
       state.status = P.normalizeStatus(payload);
       renderStatus(state.status);
@@ -242,7 +251,9 @@
     renderBoard(nextItems, state.loaded ? changeMap : {});
 
     if (payload.messages !== undefined) {
-      renderMessages(P.normalizeMessages(payload), false, !state.loaded);
+      var incoming = P.normalizeMessages(payload);
+      incoming.forEach(function (m) { state.lastSeq = Math.max(state.lastSeq, m.seq || 0); });
+      renderMessages(incoming, replaced, !state.loaded);
     }
 
     if (payload.who_whats !== undefined) {
@@ -328,7 +339,9 @@
     }
 
     state.inFlight = true;
-    P.get('/api/display?since=' + encodeURIComponent(state.version)).then(function (payload) {
+    var query = '/api/display?since=' + state.lastSeq;
+    if (state.liveGeneration != null) query += '&generation=' + state.liveGeneration;
+    P.get(query).then(function (payload) {
       if (generation !== state.generation) return;
       applyPayload(payload);
       state.failures = 0;
@@ -353,6 +366,8 @@
       boardEmpty.hidden = true;
       setConn('', '连接中…');
       state.version = 0;
+      state.lastSeq = 0;
+      state.liveGeneration = null;
       state.boardRoundId = '';
       $('board-origin').textContent = '';
       if (state.source === 'local') msglog.load();

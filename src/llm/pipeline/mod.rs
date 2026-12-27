@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 use tracing::warn;
 
 use crate::bus::{EventSink, IncomingEvent, PipelineOutcome};
@@ -39,6 +39,8 @@ pub struct Pipeline {
     cfg: Arc<ConfigStore>,
     llm: Arc<dyn LlmClient>,
     state: Mutex<State>,
+    // 重建现场时，等待正在处理的消息完成落盘，并阻止新消息写入旧状态。
+    pub(crate) transitions: RwLock<()>,
     messages: Arc<MessageLog>,
 }
 
@@ -83,6 +85,7 @@ impl Pipeline {
             cfg,
             llm,
             state: Mutex::new(State::default()),
+            transitions: RwLock::new(()),
             messages: messages.unwrap_or_else(MessageLog::from_env),
         })
     }
@@ -99,6 +102,7 @@ impl Pipeline {
     }
 
     pub async fn process(&self, ev: IncomingEvent) -> PipelineOutcome {
+        let _live = self.transitions.read().await;
         let cfg = self.cfg.get().await;
         // C-3：保留成员原始事件（WS 路径由 Gateway 落盘；此处覆盖 API/脚本注入路径）
         if let Some(raw) = &ev.raw {
@@ -114,12 +118,13 @@ impl Pipeline {
             display_raw
         };
 
-        let seq = {
+        // 现场、事件和日志使用同一序号，重放后也可按该序号编辑原消息。
+        let seq = crate::messages::next_seq();
+        {
             let mut state = self.state.lock().await;
             let key = format!("{}::{}", ev.group_id, ev.message_id);
             if !state.seen.insert(key) {
                 let detail = "重复 message_id，已按幂等忽略";
-                let seq = state.seq;
                 state.messages.push(MessageRecord {
                     seq,
                     display: display.clone(),
@@ -133,7 +138,7 @@ impl Pipeline {
                     .as_ref()
                     .and_then(|s| serde_json::to_value(s).ok());
                 drop(state);
-                self.persist(&ev, "Duplicate", detail, "message").await;
+                self.persist(&ev, seq, "Duplicate", detail, "message").await;
                 return PipelineOutcome {
                     status: "Duplicate".to_string(),
                     detail: detail.to_string(),
@@ -142,11 +147,9 @@ impl Pipeline {
                     snapshot,
                 };
             }
-            state.seq += 1;
             state.display.insert(ev.user_id.clone(), display.clone());
             state.identity.insert(ev.user_id.clone(), identity.clone());
-            state.seq
-        };
+        }
 
         let text = ev.text.trim().to_string();
 
@@ -431,7 +434,7 @@ impl Pipeline {
             )
         };
 
-        self.persist(&ev, "Applied", &detail, "message").await;
+        self.persist(&ev, seq, "Applied", &detail, "message").await;
 
         PipelineOutcome {
             status: "Applied".to_string(),
@@ -443,10 +446,17 @@ impl Pipeline {
     }
 
     /// 持久化一条入站消息日志（`routed=message`，`status` 记处理结果）。
-    async fn persist(&self, ev: &IncomingEvent, status: &str, detail: &str, routed: &str) {
+    async fn persist(
+        &self,
+        ev: &IncomingEvent,
+        seq: i64,
+        status: &str,
+        detail: &str,
+        routed: &str,
+    ) {
         let round_id = self.cfg.get().await.round.round_id.clone();
         let rec = LogMessageRecord {
-            seq: crate::messages::next_seq(),
+            seq,
             group_id: ev.group_id.clone(),
             user_id: ev.user_id.clone(),
             nickname: ev.nickname.clone(),
@@ -472,7 +482,7 @@ impl Pipeline {
         detail: &str,
         reply: Option<String>,
     ) -> PipelineOutcome {
-        self.persist(ev, status, detail, "message").await;
+        self.persist(ev, seq, status, detail, "message").await;
         let mut state = self.state.lock().await;
         state.messages.push(MessageRecord {
             seq,

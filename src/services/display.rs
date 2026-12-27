@@ -29,9 +29,10 @@ fn remember(version: i64, board: &Value) {
     }
 }
 
-pub async fn display(state: &ApiState, since: i64) -> Value {
+pub async fn display(state: &ApiState, since: i64, generation: Option<u64>) -> Value {
+    let _live = state.pipeline.transitions.read().await;
     let (version, board) = state.pipeline.board().await;
-    let messages = state.pipeline.messages_since(since).await;
+    let (generation, messages) = state.pipeline.messages_since(since, generation).await;
     let who_whats = resolve_who_whats(state, state.pipeline.who_whats().await).await;
     let status = state.gateway.status().await;
 
@@ -52,6 +53,7 @@ pub async fn display(state: &ApiState, since: i64) -> Value {
 
     json!({
         "version": version,
+        "generation": generation,
         "board": board,
         "messages": messages,
         "who_whats": who_whats,

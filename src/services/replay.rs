@@ -11,9 +11,11 @@ use crate::replay::session::{self, ReplayDiff, ReplayOverrides, ReplayResult};
 
 use super::ServiceError;
 
-/// 最近一次重放结果，按 `round_id` 分键存储，避免跨轮次互相污染。
-fn last_replays() -> &'static Mutex<HashMap<String, ReplayResult>> {
-    static LAST: OnceLock<Mutex<HashMap<String, ReplayResult>>> = OnceLock::new();
+/// 差异查询只需要排位和差异，避免长期保存整份日志和去重集合。
+type ReplayCache = Mutex<HashMap<String, (AllocationSnapshot, ReplayDiff)>>;
+
+fn last_replays() -> &'static ReplayCache {
+    static LAST: OnceLock<ReplayCache> = OnceLock::new();
     LAST.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -32,9 +34,12 @@ pub fn replay_result_json(result: &ReplayResult) -> Value {
 }
 
 /// 记录一次重放结果（按 `round_id` 归档，供 `/api/replay/diff` 与 activate replay 复用）。
-pub fn remember_replay(result: &ReplayResult) {
+fn remember_replay(result: &ReplayResult) {
     if let Ok(mut map) = last_replays().lock() {
-        map.insert(result.round_id.clone(), result.clone());
+        map.insert(
+            result.round_id.clone(),
+            (result.board.clone(), result.diff.clone()),
+        );
     }
 }
 
@@ -48,12 +53,20 @@ pub async fn do_replay(
     Ok(result)
 }
 
-/// 消息变更后的重算：与 `do_replay` 不同，不写入 `last_replays`（保持原语义）。
+/// 仅用于明确要求写回的操作。普通回放、试算和导出保持只读。
+pub async fn apply(state: &ApiState, result: ReplayResult) -> Value {
+    let response = replay_result_json(&result);
+    remember_replay(&result);
+    state.pipeline.restore(result).await;
+    super::display::clear_cache();
+    response
+}
+
+/// 消息变更后的重算。
 pub async fn recompute(state: &ApiState) -> anyhow::Result<Value> {
     let cfg = state.cfg.get().await;
-    let result =
-        session::replay(state.messages.as_ref(), &cfg, ReplayOverrides::default()).await?;
-    Ok(replay_result_json(&result))
+    let result = session::replay(state.messages.as_ref(), &cfg, ReplayOverrides::default()).await?;
+    Ok(apply(state, result).await)
 }
 
 #[derive(Deserialize, Default)]
@@ -74,11 +87,12 @@ pub async fn replay_diff(state: &ApiState) -> Result<Value, ServiceError> {
         .lock()
         .ok()
         .and_then(|map| map.get(&round_id).cloned());
-    let result = match stored {
-        Some(result) => result,
-        None => do_replay(state, ReplayOverrides::default())
-            .await
-            .map_err(ServiceError::from)?,
+    let (board, diff) = match stored {
+        Some(cached) => cached,
+        None => {
+            let result = do_replay(state, ReplayOverrides::default()).await?;
+            (result.board, result.diff)
+        }
     };
 
     let (live_version, live_board) = state.pipeline.board().await;
@@ -90,12 +104,12 @@ pub async fn replay_diff(state: &ApiState) -> Result<Value, ServiceError> {
         }
     };
     let live_diff: Option<ReplayDiff> =
-        live_snapshot.map(|board| ReplayDiff::from_boards(&board, &result.board));
+        live_snapshot.map(|live| ReplayDiff::from_boards(&live, &board));
 
     Ok(json!({
-        "version": result.version,
-        "base_version": result.diff.base_version,
-        "diff": result.diff,
+        "version": board.version,
+        "base_version": diff.base_version,
+        "diff": diff,
         "live_version": live_version,
         "live_diff": live_diff,
     }))

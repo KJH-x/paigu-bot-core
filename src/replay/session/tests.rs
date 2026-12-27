@@ -62,6 +62,19 @@ fn slot_user(board: &AllocationSnapshot, box_index: u32, slot_index: u32) -> Opt
 }
 
 #[tokio::test]
+async fn dropped_messages_cannot_become_claims_when_replayed() {
+    let cfg = test_config();
+    let mut dropped = record(1, "u1", "排 徽章 甲 1", 1_000);
+    dropped.routed = "drop:not_whitelisted_group".to_string();
+    let result = replay_messages(&cfg, &[dropped], ReplayOverrides::default())
+        .await
+        .unwrap();
+    assert_eq!(result.outcomes[0].status, "Dropped");
+    assert!(result.events.is_empty());
+    assert!(result.resume.seen.is_empty());
+}
+
+#[tokio::test]
 async fn replay_is_deterministic() {
     let cfg = test_config();
     let records = vec![

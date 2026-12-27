@@ -56,7 +56,7 @@ impl Pipeline {
             ),
         };
 
-        self.persist(ev, status, &detail, "admin").await;
+        self.persist(ev, seq, status, &detail, "admin").await;
         let (version, snapshot_value) = {
             let mut st = self.state.lock().await;
             st.messages.push(MessageRecord {

@@ -105,6 +105,7 @@ pub struct CreateInput {
 }
 
 pub async fn create_message(state: &ApiState, body: CreateInput) -> Result<Value, ServiceError> {
+    let _guard = state.pipeline.transitions.write().await;
     let cfg = state.cfg.get().await;
     if let Some(rev) = body.revision {
         if rev != cfg.revision {
@@ -183,6 +184,7 @@ pub async fn update_message(
     seq: i64,
     body: UpdateInput,
 ) -> Result<Value, ServiceError> {
+    let _guard = state.pipeline.transitions.write().await;
     let cfg = state.cfg.get().await;
     if let Some(rev) = body.revision {
         if rev != cfg.revision {
@@ -260,6 +262,7 @@ pub async fn delete_message(
     seq: i64,
     recompute: Option<bool>,
 ) -> Result<Value, ServiceError> {
+    let _guard = state.pipeline.transitions.write().await;
     let cfg = state.cfg.get().await;
     if !state
         .messages

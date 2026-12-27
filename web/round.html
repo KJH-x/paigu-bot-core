@@ -56,7 +56,7 @@
           <div id="rounds-list" class="round-list"></div>
           <div id="rounds-empty" class="empty">尚未加载轮次</div>
           <div id="round-check"></div>
-          <p class="hint">「沿用排位」会保留当前内存中的排位。「清空后开始」会重置排位。「清空并重放」会重置排位并按目标轮次的日志计算回放。</p>
+          <p class="hint">「沿用排位」会保留当前内存中的排位。「清空后开始」会重置排位。「清空并重放」会先按目标轮次的日志重算，成功后替换现场排位。</p>
           <div class="new-round">
             <label class="field"><span>轮次标识</span><input id="rd-new-id" placeholder="例如 月行水上-2026" aria-describedby="rd-id-hint" /></label>
             <label class="field"><span>展示名</span><input id="rd-new-title" placeholder="默认使用轮次标识" /></label>

@@ -30,9 +30,9 @@ pub fn next_seq() -> i64 {
     NEXT_SEQ.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-/// 复位进程级序号（`Pipeline::reset` 时调用，使内存状态与全局序号一道回到初始）。
-pub fn reset_seq() {
-    NEXT_SEQ.store(0, Ordering::SeqCst);
+/// 重放后接续磁盘序号。切换轮次或清空内存都不能让持久化日志重号。
+pub fn advance_seq(seq: i64) {
+    NEXT_SEQ.fetch_max(seq, Ordering::SeqCst);
 }
 
 pub fn messages_dir_from(env_value: Option<String>) -> PathBuf {
@@ -246,6 +246,31 @@ impl MessageLog {
             .open(&path)?;
         writeln!(file, "{line}")?;
         Ok(())
+    }
+
+    /// 原始群事件可能远多于解析修正。重放时逐行读取，只保留修正事件。
+    pub(crate) fn parse_override_events(
+        &self,
+        round_id: &str,
+    ) -> anyhow::Result<Vec<crate::domain::event::EventEnvelope>> {
+        use crate::domain::event::{DomainEvent, EventEnvelope};
+        use std::io::{BufRead, BufReader, ErrorKind};
+
+        let _guard = JsonlMessageStore::lock();
+        let file = match std::fs::File::open(self.event_path_for(round_id)) {
+            Ok(file) => file,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(err.into()),
+        };
+        let mut events = Vec::new();
+        for line in BufReader::new(file).lines() {
+            if let Ok(event) = serde_json::from_str::<EventEnvelope>(&line?) {
+                if matches!(event.payload, DomainEvent::ParseOverride(_)) {
+                    events.push(event);
+                }
+            }
+        }
+        Ok(events)
     }
 
     /// 读取原始事件（C-3）。

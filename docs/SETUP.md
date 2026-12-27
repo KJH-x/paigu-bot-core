@@ -62,7 +62,7 @@ cargo run --locked -- run
 
 同机 NapCat 可将 OneBot 反向 WS 指向 `ws://127.0.0.1:9801`。保持 `reply_enabled=false`。使用 LLM 时，在启动进程前设置 `llm.api_key_env` 指定的环境变量（默认 `DEEPSEEK_API_KEY`）。程序不会自动读取 `.env`。
 
-实时排位只保存在内存中。重启不会自动续排，切换轮次时 `continue` 会保留当前内存状态。切换或停止前建议先导出快照。长期运行见 [部署说明](../deploy/readme.md)。
+实时排位只保存在内存中。重启后要续排，请在接收新消息前到「开团准备」找到原轮次，选择「清空并重放」，并核对结果。`continue` 只保留当前内存状态。切换或停止前建议先导出快照。长期运行见 [部署说明](../deploy/readme.md)。
 
 ## 测试
 

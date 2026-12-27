@@ -106,6 +106,7 @@ async fn sim_identity(Json(body): Json<SimIdentity>) -> Json<Value> {
 }
 
 async fn sim_reset(State(state): State<Arc<ApiState>>) -> Json<Value> {
+    let _guard = state.pipeline.transitions.write().await;
     state.pipeline.reset().await;
     clear_identities();
     display::clear_cache();
