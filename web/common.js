@@ -49,9 +49,19 @@
     return s.trim();
   }
 
-  function resolveApiBase() {
+  // Resolve once per page so switching an address in another tab cannot redirect edits.
+  var apiBase = initialApiBase();
+
+  function resolveApiBase() { return apiBase; }
+
+  function initialApiBase() {
     var v = qs('api');
     if (v) return stripSlash(v);
+    try {
+      var sim = global.document && global.document.body && global.document.body.dataset.page === 'sim';
+      var saved = global.localStorage.getItem(sim ? 'paigu.sim.api' : 'paigu.display.api');
+      if (saved) return stripSlash(saved);
+    } catch (e) { /* storage unavailable */ }
     if (INLINE.apiBase) return stripSlash(INLINE.apiBase);
     return DEFAULT_API;
   }
@@ -144,17 +154,17 @@
   }
 
   function syncKeyedChildren(parent, desired, getKey, create, update) {
-    var existing = {};
+    var existing = Object.create(null);
     var i, node;
     for (i = 0; i < parent.children.length; i++) {
       node = parent.children[i];
       if (node.__k != null) existing[node.__k] = node;
     }
-    var seen = {};
+    var seen = Object.create(null);
     var prev = null;
     for (i = 0; i < desired.length; i++) {
       var item = desired[i];
-      var k = getKey(item);
+      var k = getKey(item, i);
       seen[k] = true;
       node = existing[k];
       if (!node) {
@@ -180,12 +190,12 @@
     var REASON_META = {
       NewClaimFilled: { cls: 'changed-new', icon: '▲' },
       CancelReleased: { cls: 'changed-release', icon: '▼' },
-      AutoMovedForward: { cls: 'changed-成员32', icon: '↷' },
+      AutoMovedForward: { cls: 'changed-move', icon: '↷' },
       TailSegmentCreated: { cls: 'changed-tail', icon: '⛓' },
       TailSegmentUpdated: { cls: 'changed-tail', icon: '⛓' },
       AdminFixed: { cls: 'changed-admin', icon: '✚' },
       AdminUnlocked: { cls: 'changed-admin', icon: '✚' },
-      RecomputedByRuleChange: { cls: 'changed-成员32', icon: '↻' }
+      RecomputedByRuleChange: { cls: 'changed-move', icon: '↻' }
     };
 
     function setCellClass(node) {
@@ -220,8 +230,8 @@
       node.__hl = global.setTimeout(function () { clearHighlight(node); }, 3000);
     }
 
-    function createCell(cell, key) {
-      var node = document.createElement('div');
+    function createCell() {
+      var node = document.createElement(persistent ? 'button' : 'div');
       node.className = 'cell empty';
       var user = document.createElement('span');
       user.className = 'cell-user';
@@ -243,139 +253,138 @@
       setCellClass(node);
       var label = occupied ? cell.user : '';
       if (node.__user.textContent !== label) node.__user.textContent = label;
-      if (!occupied) node.title = cell.status === 'locked_empty' ? '包尾锁定空位' : '';
+      node.title = node.__locked ? (occupied ? label + '（已锁定）' : '包尾锁定空位') : (node.__reserved ? '管理员预留' : label);
+      if (persistent) node.setAttribute('aria-label', '第 ' + cell.index + ' 位 ' + (node.title || '空位'));
+    }
+
+    function setText(node, value) {
+      if (node.textContent !== value) node.textContent = value;
     }
 
     function createRow() {
-      var el = document.createElement('div');
-      el.className = 'vrow';
-      var label = document.createElement('div');
-      label.className = 'vlabel';
-      el.appendChild(label);
-      var cells = document.createElement('div');
-      cells.className = 'cells';
-      el.appendChild(cells);
-      var extra = document.createElement('div');
-      extra.className = 'extra';
-      el.appendChild(extra);
-      el.__label = label;
-      el.__cells = cells;
-      el.__extra = extra;
-      return el;
+      return document.createElement('tr');
     }
 
-    function updateRow(node, row) {
-      var labelText = (row.variant_name || '单领') + (row.capacity ? '（' + row.capacity + '）' : '');
-      if (node.__label.textContent !== labelText) node.__label.textContent = labelText;
+    function updateBox(td, box, row) {
+      var byIndex = new Map();
+      var size = persistent && box ? row.capacity || 0 : 0;
+      if (box) {
+        box.slots.forEach(function (slot) {
+          byIndex.set(slot.index, slot);
+          size = Math.max(size, slot.index);
+        });
+      }
+      // A missing box is different from an empty slot reported by the engine.
+      var cells = [];
+      for (var i = 1; i <= size; i++) {
+        cells.push(byIndex.get(i) || { index: i, status: 'empty' });
+      }
+      td.className = 'box-slots' + (cells.length > 1 ? ' multiple' : '');
+      syncKeyedChildren(td, cells, function (cell) {
+        return row.key + '#' + box.box_index + ':' + cell.index;
+      }, createCell, function (node, cell, key) {
+        updateCell(node, cell);
+        if (changeMap[key]) applyHighlight(node, changeMap[key]);
+        else if (persistent) clearHighlight(node);
+      });
+    }
 
-      var desired = [];
-      var multiBox = row.boxes.length > 1;
-      for (var b = 0; b < row.boxes.length; b++) {
-        var box = row.boxes[b];
-        if (multiBox) desired.push({ kind: 'box', box_index: box.box_index });
-        var cap = row.capacity != null ? row.capacity : 0;
-        var maxIndex = cap;
-        for (var s = 0; s < box.slots.length; s++) {
-          if (box.slots[s].index > maxIndex) maxIndex = box.slots[s].index;
-        }
-        if (maxIndex < 1) maxIndex = 1;
-        var byIndex = {};
-        for (var s2 = 0; s2 < box.slots.length; s2++) byIndex[box.slots[s2].index] = box.slots[s2];
-        for (var i = 1; i <= maxIndex; i++) {
-          desired.push({
-            kind: 'slot',
-            box_index: box.box_index,
-            index: i,
-            user: byIndex[i] ? byIndex[i].user : '',
-            status: byIndex[i] ? byIndex[i].status : 'empty',
-            policy: byIndex[i] ? byIndex[i].policy : 'normal',
-            segment_id: byIndex[i] ? byIndex[i].segment_id : null
-          });
-        }
-      }
+    function updateRow(tr, row, columns) {
+      var name = row.variant_name || row.name;
 
-      var rowKey = row.key;
-      syncKeyedChildren(
-        node.__cells,
-        desired,
-        function (c) { return c.kind === 'box' ? 'box:' + c.box_index : rowKey + '#' + c.box_index + ':' + c.index; },
-        function (c) {
-          if (c.kind === 'box') {
-            var t = document.createElement('span');
-            t.className = 'box-tag';
-            t.textContent = '盒' + c.box_index;
-            return t;
-          }
-          return createCell(c);
-        },
-        function (n, c, k) {
-          if (c.kind === 'box') return;
-          updateCell(n, c);
-          var info = changeMap[k];
-          if (info) applyHighlight(n, info);
-          else if (persistent) clearHighlight(n);
+      var boxes = new Map(row.boxes.map(function (box) { return [box.box_index, box]; }));
+      syncKeyedChildren(tr, columns, function (c) { return c.key; }, function (col) {
+        return document.createElement(col.key === 'name' ? 'th' : 'td');
+      }, function (td, col) {
+        if (col.key === 'name') {
+          td.scope = 'row';
+          setText(td, name + (row.capacity ? '（' + row.capacity + '）' : ''));
+          return;
         }
-      );
-
-      var extra = '';
-      if (row.singles.length) {
-        extra += '<div class="singles">单领：' + row.singles.map(function (s) {
-          return '<span class="chip">' + esc(s.display) + ' ×' + esc(s.quantity) + '</span>';
-        }).join('') + '</div>';
-      }
-      if (row.waiting.length) {
-        extra += '<div class="waiting">等待：' + row.waiting.map(function (w) {
-          return '<span class="chip">' + esc(w.display) + ' ×' + esc(w.quantity) + '</span>';
-        }).join('') + '</div>';
-      }
-      if (node.__extra.__html !== extra) {
-        node.__extra.__html = extra;
-        node.__extra.innerHTML = extra;
-      }
+        if (col.box != null) {
+          updateBox(td, boxes.get(col.box), row);
+          return;
+        }
+        setText(td, row[col.key].map(function (r) {
+          return r.display + ' ×' + r.quantity;
+        }).join('、') || '—');
+      });
     }
 
     function createSection() {
       var el = document.createElement('section');
       el.className = 'item-section';
-      var title = document.createElement('div');
-      title.className = 'item-title';
-      el.appendChild(title);
-      var rows = document.createElement('div');
-      rows.className = 'rows';
-      el.appendChild(rows);
-      el.__title = title;
-      el.__rows = rows;
+      el.innerHTML = '<div class="item-title"></div><div class="board-scroll" tabindex="0">' +
+        '<table class="allocation"><thead><tr></tr></thead><tbody></tbody></table></div>';
       return el;
     }
 
     function updateSection(node, group) {
-      var html = esc(group.name);
-      if (group.kind) html += '<span class="kind">' + esc(group.kind) + '</span>';
-      if (node.__title.__html !== html) {
-        node.__title.__html = html;
-        node.__title.innerHTML = html;
+      var table = node.querySelector('table');
+      table.setAttribute('aria-label', group.name + ' 排位');
+      setText(node.firstChild, group.name);
+      var boxes = new Set();
+      group.rows.forEach(function (row) {
+        row.boxes.forEach(function (box) {
+          if (box.slots.length || (persistent && row.capacity)) boxes.add(box.box_index);
+        });
+      });
+      var columns = Array.from(boxes).sort(function (a, b) { return a - b; }).map(function (n) {
+        return { key: 'box-' + n, box: n, label: '第 ' + n + ' 盒' };
+      });
+      var wholeBox = group.kind === 'box' || group.kind === 'whole_box';
+      if (wholeBox || group.kind === 'single' || group.rows.some(function (r) { return r.singles.length; })) {
+        columns.push({ key: 'singles', label: wholeBox ? '整盒' : '单领' });
       }
-      syncKeyedChildren(node.__rows, group.rows, function (r) { return r.key; }, createRow, updateRow);
+      if (group.rows.some(function (r) { return r.waiting.length; })) {
+        columns.push({ key: 'waiting', label: '等待' });
+      }
+      if (!columns.length) columns.push({ key: 'singles', label: '暂无排位' });
+      var headers = [{ key: 'name', label: group.rows[0].variant_id ? '款式' : '商品' }].concat(columns);
+      syncKeyedChildren(table.tHead.rows[0], headers, function (c) { return c.key; }, function () {
+        var th = document.createElement('th');
+        th.scope = 'col';
+        return th;
+      }, function (th, col) { setText(th, col.label); });
+      syncKeyedChildren(table.tBodies[0], group.rows, function (r) { return r.key; }, createRow,
+        function (tr, row) { updateRow(tr, row, headers); });
+    }
+
+    var tabs = options && options.tabs;
+    var selected;
+    function selectItem(id) {
+      selected = id;
+      Array.from(host.children).forEach(function (el) { el.hidden = el.__k !== id; });
+      Array.from(tabs.children).forEach(function (btn) {
+        btn.setAttribute('aria-pressed', btn.__k === id);
+      });
     }
 
     function render(items, changes) {
       changeMap = changes || {};
-      var groups = [];
-      var groupMap = {};
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
-        var g = groupMap[it.item_id];
-        if (!g) {
-          g = { item_id: it.item_id, name: it.name, kind: it.kind, rows: [] };
-          groupMap[it.item_id] = g;
-          groups.push(g);
+      var groups = new Map();
+      items.forEach(function (row) {
+        if (!groups.has(row.item_id)) {
+          groups.set(row.item_id, { name: row.name, id: row.item_id, kind: row.kind, rows: [] });
         }
-        g.rows.push(it);
-      }
-      syncKeyedChildren(host, groups, function (g) { return g.item_id; }, createSection, updateSection);
+        groups.get(row.item_id).rows.push(row);
+      });
+      var list = Array.from(groups.values());
+      function key(g) { return g.id; }
+      syncKeyedChildren(host, list, key, createSection, updateSection);
+      if (!tabs) return;
+      syncKeyedChildren(tabs, list, key, function (group) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.addEventListener('click', function () { selectItem(group.id); });
+        return button;
+      }, function (btn, group) { setText(btn, group.name); });
+      if (list.length) selectItem(groups.has(selected) ? selected : list[0].id);
     }
 
     function clear() {
+      if (tabs) tabs.replaceChildren();
+      selected = null;
       while (host.firstChild) host.removeChild(host.firstChild);
     }
 
@@ -387,10 +396,14 @@
     var threshold = opts.threshold == null ? 48 : opts.threshold;
     var button = opts.button || null;
     var unread = 0;
+    var following = true;
     var api = {};
 
     function nearBottom() {
-      return (container.scrollHeight - container.scrollTop - container.clientHeight) <= threshold;
+      if (container.clientHeight) {
+        following = container.scrollHeight - container.scrollTop - container.clientHeight <= threshold;
+      }
+      return following;
     }
 
     function renderButton() {
@@ -417,16 +430,23 @@
     };
 
     api.scrollToBottom = function () {
+      following = true;
       container.scrollTop = container.scrollHeight;
       unread = 0;
       renderButton();
     };
 
-    api.reset = function () { unread = 0; renderButton(); };
+    api.reset = function () { following = true; unread = 0; renderButton(); };
     api.unread = function () { return unread; };
 
     if (button) {
       button.addEventListener('click', function () { api.scrollToBottom(); });
+    }
+    // A hidden mobile tab has no scroll range until it becomes visible.
+    if (global.ResizeObserver) {
+      new ResizeObserver(function () {
+        if (following && container.clientHeight) api.scrollToBottom();
+      }).observe(container);
     }
     container.addEventListener('scroll', function () {
       if (nearBottom() && unread > 0) { unread = 0; renderButton(); }
@@ -543,7 +563,7 @@
       index: num(raw.slot_index != null ? raw.slot_index : (raw.slot != null ? raw.slot : raw.index), fallbackIndex),
       box_index: num(raw.box_index, boxIndex),
       user: user ? String(user) : '',
-      status: String(status),
+      status: String(status).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase(),
       policy: raw.policy || raw.slot_policy || 'normal',
       segment_id: raw.segment_id || null
     };
@@ -584,6 +604,10 @@
 
   function normalizeBoard(payload, meta) {
     var src = pickBoardSource(payload);
+    var names = new Map();
+    asArray(src && src.user_summaries).forEach(function (user) {
+      if (user.display_name) names.set(String(user.user_id), user.display_name);
+    });
     var items = [];
     var map = {};
 
@@ -622,6 +646,9 @@
       } else {
         boxes.push({ box_index: 1, slots: [] });
       }
+      boxes.forEach(function (box) {
+        box.slots.forEach(function (slot) { slot.user = names.get(slot.user) || slot.user; });
+      });
       return {
         key: itemId + '|' + variantId,
         item_id: itemId,
@@ -632,10 +659,10 @@
         capacity: raw.capacity != null ? raw.capacity : mm.capacity,
         boxes: boxes,
         singles: asArray(raw.singles).map(function (s) {
-          return { display: s.display_name || s.display || s.user || '', quantity: num(s.quantity, 0) };
+          return { display: s.display_name || s.display || s.user || names.get(String(s.user_id)) || s.user_id || '', quantity: num(s.quantity, 0) };
         }),
         waiting: asArray(raw.waiting).map(function (w) {
-          return { display: w.display_name || w.display || w.user || '', quantity: num(w.quantity, 0), priority_level: num(w.priority_level, 0) };
+          return { display: w.display_name || w.display || w.user || names.get(String(w.user_id)) || w.user_id || '', quantity: num(w.quantity, 0), priority_level: num(w.priority_level, 0) };
         })
       };
     }
@@ -694,6 +721,11 @@
     }
 
     return items;
+  }
+
+  function statusLabel(status) {
+    var labels = { applied: '已处理', rejected: '已拒绝', ignored: '已忽略', needconfirm: '待确认', duplicate: '重复', ok: '成功' };
+    return labels[String(status).toLowerCase()] || status;
   }
 
   function normalizeMessages(payload) {
@@ -935,6 +967,7 @@
     pickBoardSource: pickBoardSource,
     normalizeBoard: normalizeBoard,
     normalizeMessages: normalizeMessages,
+    statusLabel: statusLabel,
     normalizeWhoWhats: normalizeWhoWhats,
     deriveWhoWhats: deriveWhoWhats,
     normalizeStatus: normalizeStatus,

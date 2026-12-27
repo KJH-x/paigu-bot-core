@@ -11,7 +11,7 @@ use crate::replay::session::{self, ReplayOverrides};
 use crate::settings::rounds;
 use crate::settings::RoundSettings;
 
-use super::{replay, ServiceError};
+use super::{display, replay, ServiceError};
 
 /// `GET /api/rounds`
 pub async fn list_rounds(state: &ApiState) -> Value {
@@ -126,6 +126,7 @@ pub async fn activate_round(
         ));
     }
 
+    let _guard = state.pipeline.transitions.write().await;
     let mut round = rounds::read_round(&id)
         .ok_or_else(|| ServiceError::NotFound(format!("轮次不存在：{id}")))?;
     round.round_id = id.clone();
@@ -135,39 +136,31 @@ pub async fn activate_round(
     let revision = cfg.revision;
     cfg.round = round;
     cfg.active_round_id = Some(id.clone());
-    match state.cfg.put(cfg, revision).await {
-        Ok(_) => {}
+    // 先计算，读取失败时保留原轮次和现场。使用持久化的解析修正。
+    let prepared = if mode == "replay" {
+        Some(session::replay(&state.messages, &cfg, ReplayOverrides::default()).await?)
+    } else {
+        None
+    };
+    let revision = match state.cfg.put(cfg, revision).await {
+        Ok(revision) => revision,
         Err(crate::settings::ConfigError::StaleRevision { actual, .. }) => {
             return Err(ServiceError::StaleRevision(actual));
         }
         Err(e) => return Err(ServiceError::Internal(e.into())),
-    }
+    };
 
-    let mut reset = false;
-    let mut replayed: Option<Value> = None;
-    match mode.as_str() {
-        "fresh" => {
+    let reset = mode != "continue";
+    let replayed = if let Some(mut result) = prepared {
+        result.revision = revision;
+        Some(replay::apply(state, result).await)
+    } else {
+        if mode == "fresh" {
             state.pipeline.reset().await;
-            reset = true;
+            display::clear_cache();
         }
-        "replay" => {
-            state.pipeline.reset().await;
-            reset = true;
-            let cfg_now = state.cfg.get().await;
-            let records = state
-                .messages
-                .read_all(&id)
-                .await
-                .map_err(ServiceError::from)?;
-            let result =
-                session::replay_messages(&cfg_now, &records, ReplayOverrides::default())
-                    .await
-                    .map_err(ServiceError::from)?;
-            replay::remember_replay(&result);
-            replayed = Some(replay::replay_result_json(&result));
-        }
-        _ => {}
-    }
+        None
+    };
 
     let (version, _) = state.pipeline.board().await;
     Ok(json!({

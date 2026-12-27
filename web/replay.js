@@ -135,7 +135,7 @@
     $('step-info').textContent = '共 ' + steps.length + ' 步 · 当前第 ' +
       (steps.length ? state.current + 1 : 0) + ' 步';
     $('step-count').textContent = steps.length ? (state.current + 1) + '/' + steps.length : '0/0';
-    $('source-info').textContent = state.source ? '数据源：' + state.source : '';
+    $('source-info').textContent = state.source ? '回放文件 · ' + state.source : '';
   }
 
   function renderList() {
@@ -147,6 +147,14 @@
       function (s, i) { return 'step' + i; },
       function () {
         var li = document.createElement('li');
+        li.tabIndex = 0;
+        li.setAttribute('role', 'button');
+        li.addEventListener('keydown', function (e) {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          li.click();
+        });
         li.className = 'step-item';
         li.innerHTML = '<span class="seq"></span><span class="who"></span>' +
           '<span class="txt"></span><span class="status"></span>';
@@ -168,7 +176,9 @@
         li.__who.textContent = display;
         li.__txt.textContent = text;
         li.__txt.title = text;
-        li.__st.textContent = status;
+        li.setAttribute('aria-current', i === state.current ? 'step' : 'false');
+        li.__st.textContent = P.statusLabel(status);
+        li.__st.title = status;
         li.__st.className = 'status' + (status ? ' st-' + String(status).toLowerCase() : '');
         li.onclick = function () { setPlaying(false); goToStep(i); };
       }
@@ -394,7 +404,8 @@
     if (!list.length) { panel.classList.add('hidden'); return; }
     panel.classList.remove('hidden');
     $('ww-count').textContent = list.length + ' 人';
-    $('ww-title').textContent = (state.wwOpen ? '▾ ' : '▸ ') + 'Who-Whats';
+    $('ww-title').textContent = (state.wwOpen ? '▾ ' : '▸ ') + '认领明细';
+    $('ww-toggle').setAttribute('aria-expanded', state.wwOpen);
     $('ww-body').classList.toggle('hidden', !state.wwOpen);
     P.syncKeyedChildren(
       $('who-whats-body'),
@@ -646,7 +657,7 @@
     document.addEventListener('keydown', function (e) {
       var tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (!state.data) return;
+      if (!state.data || tag === 'SUMMARY' || (tag === 'BUTTON' && e.key === ' ')) return;
       var steps = state.data.steps || [];
       if (e.key === 'ArrowRight') { e.preventDefault(); setPlaying(false); goToStep(state.current + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlaying(false); goToStep(state.current - 1); }

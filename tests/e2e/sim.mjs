@@ -84,6 +84,10 @@ function startServer(port, cfgPath) {
     env: {
       ...process.env,
       PAIGU_CONFIG_PATH: cfgPath,
+      PAIGU_ROUNDS_DIR: path.join(path.dirname(cfgPath), 'rounds'),
+      PAIGU_MESSAGES_DIR: path.join(path.dirname(cfgPath), 'messages'),
+      PAIGU_EVENTS_DIR: path.join(path.dirname(cfgPath), 'events'),
+      PAIGU_SNAPSHOT_DIR: path.join(path.dirname(cfgPath), 'snapshots'),
       PAIGU_HTTP_PORT: String(port),
       PAIGU_WEB_DIR: path.join(REPO_ROOT, 'web'),
       PAIGU_MEMBERS_SEED_PATH: path.join(path.dirname(cfgPath), 'members.seed.json'),
@@ -363,6 +367,31 @@ function buildCases() {
       },
     },
     {
+      name: '网页试算和策略对比都带入款式调价，标价保持不变',
+      fn: async (page, ctx) => {
+        await sendViaUI(page, ctx, {
+          identity: TARGET_IDENTITY, offsetText: '+00 00 00 00',
+          text: '排 通行证 结城理 1', expectStatus: 'Applied',
+        });
+        const tab = await page.context().browser().newPage();
+        try {
+          await tab.goto(ctx.base + '/settlement?api=' + encodeURIComponent(ctx.base));
+          await tab.waitForSelector('#sec-discount input');
+          await tab.click('#load-allocation');
+          await tab.waitForSelector('#result-packages tr');
+          const values = await tab.locator('#result-packages tr').first().locator('td').allTextContents();
+          assertEq(values[1], '50.00', '折前价');
+          assertEq(values[2], '45.00', '调后价');
+          const planned = tab.waitForResponse(r => r.url().endsWith('/api/settlement/plan'));
+          await tab.click('#run-plans');
+          const plan = await (await planned).json();
+          assertEq(plan.best_result.packages[0].adjusted_cents, 4500, '策略调后价');
+        } finally {
+          await tab.close();
+        }
+      },
+    },
+    {
       name: '非排谷忽略',
       fn: async (page, ctx) => {
         const r = await sendViaUI(page, ctx, {
@@ -539,6 +568,113 @@ function buildCases() {
           res.members.every((m) => String(m.nickname || '').startsWith('成员')),
           '占位昵称应以「成员」开头'
         );
+      },
+    },
+    {
+      name: '轮次重放恢复现场，支持续排、改日志和结算',
+      fn: async (page, ctx) => {
+        const post = (path, body) => api(ctx.base, 'POST', path, body);
+        const activate = mode => post('/api/rounds/e2e-replay/activate', { mode });
+        const display = () => api(ctx.base, 'GET', '/api/display?since=0');
+        await post('/api/rounds', { round_id: 'e2e-replay', copy_from: '月行水上' });
+        await activate('fresh');
+        const send = (id, text) => post('/api/sim/message', { user_id: id, nickname: id, text });
+        await send(TARGET_IDENTITY, '排 通行证 结城理 1');
+        await activate('fresh');
+        await post('/api/replay', {});
+        assertEq((await display()).board, null, '预览不修改现场');
+        const restored = await activate('replay');
+        const first = await display();
+        assertEq(restored.version, 1, '恢复版本');
+        assertEq(firstSlotUser(first.board), TARGET_IDENTITY, '恢复排位');
+        assertEq(first.messages.length, 1, '恢复消息流');
+        assertEq(first.who_whats.length, 1, '恢复认领明细');
+        await send(BLOCKED_IDENTITY, '排 通行证 岳羽由加莉 1');
+        const next = await display();
+        assertEq(next.version, 2, '续排版本');
+        assertEq(firstSlotUser(next.board), TARGET_IDENTITY, '保留历史排位');
+        assertEq(next.who_whats.length, 2, '续排后两人');
+        const table = await post('/api/settlement/from-allocation', {});
+        assertEq(table.order_table.packages.length, 2, '结算包括两人');
+        const log = await api(ctx.base, 'GET', '/api/messages');
+        assertEq(log.messages.length, 2, '重放不重复写日志');
+        assert(log.messages[1].seq > log.messages[0].seq, '续排日志序号递增');
+        const path = '/api/messages/' + log.messages[0].seq;
+        const live = await page.context().browser().newPage();
+        try {
+          await live.goto(ctx.base + '/?api=' + encodeURIComponent(ctx.base));
+          await live.waitForSelector('#messages .msg:nth-child(2)');
+          await api(ctx.base, 'PUT', path, { text: '排 通行证 虎狼丸 1' });
+          assertEq(variantFirstSlotUser((await display()).board, 'v_hlw'), TARGET_IDENTITY, '修改后重算');
+          await live.click('#refresh');
+          await live.locator('#messages .msg').filter({ hasText: '虎狼丸' }).waitFor();
+          await api(ctx.base, 'DELETE', path + '?recompute=true');
+          await live.click('#refresh');
+          await live.waitForSelector('#messages .msg:nth-child(2)', { state: 'detached' });
+          assertEq((await display()).who_whats.length, 1, '删除后重算');
+        } finally {
+          await live.close();
+        }
+      },
+    },
+    {
+      name: '目标事件日志无法读取时保留原轮次和现场',
+      fn: async (page, ctx) => {
+        const post = (url, body) => api(ctx.base, 'POST', url, body);
+        await post('/api/rounds', { round_id: 'e2e-current', copy_from: '月行水上' });
+        await post('/api/rounds/e2e-current/activate', { mode: 'fresh' });
+        await post('/api/sim/message', {
+          user_id: TARGET_IDENTITY, nickname: TARGET_IDENTITY, text: '排 通行证 结城理 1',
+        });
+        await post('/api/rounds', { round_id: 'e2e-bad', copy_from: '月行水上' });
+        fs.mkdirSync(path.join(ctx.tmpDir, 'config', 'events', 'e2e-bad.jsonl'), { recursive: true });
+        const res = await fetch(ctx.base + '/api/rounds/e2e-bad/activate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'replay' }),
+        });
+        assertEq(res.status, 500, '读取失败');
+        assertEq((await api(ctx.base, 'GET', '/api/workflow')).round_id, 'e2e-current', '保留原轮次');
+        assertEq(firstSlotUser((await api(ctx.base, 'GET', '/api/board')).board), TARGET_IDENTITY, '保留原排位');
+      },
+    },
+    {
+      name: '快照校验只读，写回恢复相同轮次的现场',
+      fn: async (page, ctx) => {
+        const post = (path, body) => api(ctx.base, 'POST', path, body);
+        await post('/api/rounds', { round_id: 'e2e-snapshot', copy_from: '月行水上' });
+        await post('/api/rounds/e2e-snapshot/activate', { mode: 'fresh' });
+        await post('/api/sim/message', {
+          user_id: TARGET_IDENTITY, nickname: TARGET_IDENTITY, text: '排 通行证 结城理 1',
+        });
+        const { path } = await post('/api/snapshot/export', { format: 'file' });
+        await post('/api/sim/reset', {});
+        await post('/api/snapshot/import', { path, apply: false });
+        assertEq((await api(ctx.base, 'GET', '/api/board')).board, null, '只校验不恢复');
+        await post('/api/snapshot/import', { path, apply: true });
+        assertEq(firstSlotUser((await api(ctx.base, 'GET', '/api/board')).board), TARGET_IDENTITY, '快照恢复');
+        await post('/api/rounds', { round_id: 'e2e-other', copy_from: '月行水上' });
+        await post('/api/rounds/e2e-other/activate', { mode: 'fresh' });
+        const res = await fetch(ctx.base + '/api/snapshot/import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path, apply: true }),
+        });
+        assertEq(res.status, 400, '拒绝跨轮次覆盖');
+        assertEq((await api(ctx.base, 'GET', '/api/board')).board, null, '跨轮写回未改变现场');
+        assertEq((await api(ctx.base, 'GET', '/api/messages')).messages.length, 0, '未替换其他轮次的日志');
+      },
+    },
+    {
+      name: '重放按消息跳转并高亮自动前移',
+      fn: async (page, ctx) => {
+        await page.goto(`${ctx.base}/replay?api=${encodeURIComponent(ctx.base)}`);
+        const steps = page.locator('#step-list .step-item');
+        await steps.nth(5).click();
+        assertEq(await page.textContent('#step-count'), '6/' + await steps.count(), '跳转到撤销步骤');
+        const moved = page.locator('#table-view .cell.changed-move');
+        assertEq(await moved.locator('.cell-user').textContent(), '丙', '撤销后丙前移');
+        assertEq(await moved.locator('.badge').textContent(), '↷', '前移标记');
+        await steps.nth(4).click();
+        assertEq(await moved.count(), 0, '回到撤销前应清除前移标记');
       },
     },
     {

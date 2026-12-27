@@ -11,6 +11,7 @@
     refreshMs: P.INLINE.refreshMs || 3000,
     version: 0,
     lastSeq: 0,
+    liveGeneration: null,
     meta: null,
     config: null,
     groupId: '',
@@ -87,7 +88,7 @@
     var next = P.normalizeBoard(payload, state.meta);
     var changeMap = P.normalizeChanged(payload);
     var auto = P.diffBoardItems(state.items, next);
-    for (var k in auto) if (!changeMap[k]) changeMap[k] = auto[k];
+    for (var k in auto) if (!changeMap[k] || !changeMap[k].reason) changeMap[k] = auto[k];
     state.items = next;
     renderBoard(next, changeMap);
   }
@@ -451,7 +452,15 @@
   function pollOnce() {
     if (state.inFlight) return;
     state.inFlight = true;
-    P.get('/api/display?since=' + encodeURIComponent(state.lastSeq)).then(function (payload) {
+    var query = '/api/display?since=' + state.lastSeq;
+    if (state.liveGeneration != null) query += '&generation=' + state.liveGeneration;
+    P.get(query).then(function (payload) {
+      if (state.liveGeneration != null && payload.generation !== state.liveGeneration) {
+        state.lastSeq = 0;
+        state.turns = state.turns.filter(function (turn) { return turn.pending; });
+        renderTurns();
+      }
+      state.liveGeneration = payload.generation;
       if (payload && payload.board !== undefined) applyBoardPayload(payload);
       if (payload && payload.messages) reconcileMessages(payload.messages);
       if (payload && payload.version != null) setVersion(payload.version);
@@ -503,17 +512,6 @@
     window.__simWsReady = false;
     boardRenderer = P.createBoardRenderer($('board'));
 
-    if (!P.qs('api')) {
-      var storedApi = readStore('api');
-      if (storedApi) state.apiBase = P.stripSlash(storedApi);
-    }
-    $('api').value = state.apiBase;
-    $('api').addEventListener('change', function (e) {
-      state.apiBase = P.stripSlash(e.target.value) || P.DEFAULT_API;
-      e.target.value = state.apiBase;
-      store('api', state.apiBase);
-      P.toast('API 地址已更新');
-    });
 
     if (!P.qs('ws')) {
       var storedWs = readStore('ws');

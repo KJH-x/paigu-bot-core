@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>排谷模拟器</title>
+  <title>消息模拟器 · 排谷</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./display.css" />
   <link rel="stylesheet" href="theme.css" />
@@ -16,21 +16,12 @@
   <script defer src="./sim.js"></script>
 </head>
 <body data-page="sim">
-  <div class="page">
-    <header class="topbar app-topbar">
-      <div class="shell-row">
-        <a class="brand" href="index.html">
-          <span class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l9-4 9 4-9 4-9-4z"/><path d="M3 7.5v9l9 4 9-4v-9"/><path d="M12 11.5v9"/></svg></span>
-          <span class="brand-text"><b>模拟器</b><small>工作流向导 · ② 排谷</small></span>
-        </a>
-        <nav class="stepper" id="wf-stepper" aria-label="工作流步骤"></nav>
-        <div class="wf-status" id="wf-status"></div>
-        <span class="spacer"></span>
-        <label class="row tight">
-          <span class="hint">API</span>
-          <input id="api" size="24" />
-        </label>
-        <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换主题"></button>
+  <header class="site-header"></header>
+  <main class="page">
+    <div class="page-heading">
+      <div>
+        <h1>消息模拟器</h1>
+        <span id="round-context" class="meta"></span>
       </div>
       <div class="tools-row">
         <span id="conn-badge" class="status-badge"><span class="dot"></span>未连接</span>
@@ -43,16 +34,12 @@
         </label>
         <button id="ws-reconnect" class="small">重连 WS</button>
         <button id="reset" class="danger small">重置模拟会话</button>
-        <span class="nav-links">
-          <a href="index.html">首页</a>
-          <a href="display.html">展示</a>
-          <a href="admin.html">管理</a>
-        </span>
       </div>
-    </header>
+    </div>
 
-    <div id="banner" class="banner"></div>
+    <div id="banner" class="banner" role="status"></div>
 
+    <p class="notice">模拟消息和重置会影响当前服务的实时排位。请使用独立测试实例。</p>
     <div class="layout">
       <section class="panel">
         <div class="panel-head"><span>模拟发送</span><span class="spacer"></span><span id="identity-info" class="hint"></span></div>
@@ -68,17 +55,17 @@
 
           <div id="identity-custom" class="hidden">
             <div class="split">
-              <label class="field"><span>user_id</span><input id="c-user" placeholder="成员06" /></label>
-              <label class="field"><span>nickname（占位名）</span><input id="c-nick" placeholder="成员06" /></label>
-              <label class="field"><span>is_admin</span><input id="c-admin" type="checkbox" style="width:auto" /></label>
-              <label class="field"><span>是否预存（priority）</span><input id="c-priority" type="checkbox" style="width:auto" /></label>
-              <label class="field"><span>priority_level</span><input id="c-level" type="number" value="10" /></label>
+              <label class="field"><span>用户标识</span><input id="c-user" placeholder="成员06" /></label>
+              <label class="field"><span>昵称（占位名）</span><input id="c-nick" placeholder="成员06" /></label>
+              <label class="field"><span>管理员身份</span><input id="c-admin" type="checkbox" style="width:auto" /></label>
+              <label class="field"><span>预存成员</span><input id="c-priority" type="checkbox" style="width:auto" /></label>
+              <label class="field"><span>优先级</span><input id="c-level" type="number" value="10" /></label>
             </div>
             <button id="identity-apply" class="small">应用自定义身份</button>
           </div>
 
           <label class="field" style="margin-top:8px">
-            <span>时间偏移 ±DD HH MM SS（只影响该消息 timestamp_ms，不改变服务器时间）</span>
+            <span>消息时间偏移（±天 时 分 秒，仅影响本条消息）</span>
             <div class="row">
               <input id="offset" value="+00 00 00 00" style="width:180px" />
               <span id="offset-hint" class="hint"></span>
@@ -88,7 +75,8 @@
           <label class="field"><span>消息内容</span><textarea id="text" rows="3" placeholder="例如：排通行证SP结城理1"></textarea></label>
 
           <div class="row">
-            <span class="mobile-sticky"><button id="send" class="primary">发送</button></span>
+            <span class="mobile-sticky"><button id="send" class="primary">模拟发送</button></span>
+            <span class="hint">Ctrl / ⌘ + Enter</span>
             <span id="send-hint" class="hint"></span>
           </div>
           <div id="ws-replies" class="hint" style="margin-top:6px"></div>
@@ -105,12 +93,12 @@
     </div>
 
     <section class="panel" style="margin-top:12px">
-      <div class="panel-head"><span>转录</span><span id="turn-count" class="hint"></span></div>
+      <div class="panel-head"><span>模拟记录</span><span id="turn-count" class="hint"></span></div>
       <div class="panel-body flush">
         <div id="transcript" class="transcript"></div>
         <div id="transcript-empty" class="empty">尚无消息</div>
       </div>
     </section>
-  </div>
+  </main>
 </body>
 </html>

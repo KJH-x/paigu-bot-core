@@ -1,37 +1,32 @@
-# web · 排谷机器人前端（A4）
+# 排谷 Web 前端
 
-纯 vanilla JS、无构建、无框架。四页：展示 / 管理 / 模拟器 / 重放步进。只依赖本地 HTTP API（DESIGN §5）。
+团长和首次使用者请看[排谷网页操作手册](../docs/WEB-GUIDE.md)，其中包含模拟排谷、开团、结算、复盘和私有数据调试步骤。
+
+前端使用原生 JavaScript，由 Rust 服务直接提供静态页面、HTTP API 和模拟器所需的 WebSocket。
 
 ## 文件
 
 | 文件 | 作用 |
 |---|---|
 | `index.html` | 入口导航 + `/api/health` 检查 |
-| `display.html` / `display.js` | 展示页：排位表 + 消息流 + who-whats + 状态 |
-| `admin.html` / `admin.js` | 管理面板：config 编辑（revision 乐观并发）、拉取群成员 |
+| `display.html` / `display.js` | 排谷现场、消息动态、认领明细和连接状态 |
+| `admin.html` / `admin.js` | 管理概览和各页入口 |
+| `round.html` / `round.js` | 轮次、商品、变体、别名和阶段时间窗 |
+| `settings.html` / `settings.js` | 接入、LLM、成员、展示和快照 |
+| `settlement.html` / `settlement.js` | 排包、下单方案对比和结算试算 |
 | `sim.html` / `sim.js` | 模拟器：身份、时间偏移、发送、转录、实时排位 |
 | `replay.html` / `replay.js` / `replay.css` | 重放步进查看器：步进/播放、累积排位与状态差异高亮、列视图、Mermaid、核对条、双向联动 |
+| `theme.css` / `app.css` / `shell.js` | 双色主题、公共布局、导航和工作流状态 |
+| `night.svg` | 排谷现场的轮次背景图 |
+| `manage.css` / `manage.js` / `msglog.js` | 配置表单、编辑控件和本机消息日志 |
 | `display.css` | 各页共用样式（含排位渲染器、状态差异高亮） |
 | `common.js` | 共用：API 封装、数据归一化、keyed diff 排位渲染器、smart-scroll、成员子集 |
 
 ## 打开方式
 
-推荐从 `127.0.0.1` 打开（API CORS 允许 `http://127.0.0.1:*`）：
+在仓库根目录运行 `cargo run --locked -- run`，浏览器打开 [排谷现场](http://127.0.0.1:21081/) 或 [导航页](http://127.0.0.1:21081/index.html)。首次模拟请按[安装指南](../docs/SETUP.md)启动独立实例。
 
-```powershell
-cd C:\_CustomPrograms\Pages\paigu-bot-core\web
-python -m http.server 8098
-# 浏览器打开 http://127.0.0.1:8098/
-```
-
-后端（A3）就绪时监听 `127.0.0.1:21081`：
-
-```powershell
-# 仓库根
-cargo run
-```
-
-API 未就绪时页面不崩：展示页显示「API 未就绪…自动重试」横幅并每 5s 重试；管理页提示无法载入配置；模拟器提示 API 不可用且成员回退内置子集（DESIGN §8）。
+API 未就绪时，展示页和模拟器会提示并重试。模拟器无法读取成员时可使用内置占位成员。
 
 ## 配置覆盖（优先级从高到低）
 
@@ -39,56 +34,42 @@ API 未就绪时页面不崩：展示页显示「API 未就绪…自动重试」
 2. `localStorage`（在页面上改过 API/数据源后记住）
 3. 页面内联：`window.PAIGU_WEB = { apiBase, dataSource, remoteBaseUrl, refreshMs }`
 4. 默认：`API_BASE = http://127.0.0.1:21081`，`refreshMs = 5000`
-示例：`display.html?source=remote&remote=https://example.pages.dev/rounds/月行水上`
+示例：`display.html?source=remote&remote=https://example.pages.dev&round=月行水上`
 
-## 展示页行为
+## 导航与布局
 
-- 5s 增量轮询 `GET /api/display?since=<version>`；`changed=false` 且版本不变时跳过重渲染。
-- keyed diff：单元格以 `item|variant#box:slot` 为 key，只更新变化格并高亮（3s 后淡出）；消息、who-whats、状态同样按 key 复用 DOM 节点。
-- smart-scroll：消息容器贴近底部（阈值 60px）时自动跟随；否则不动滚动，只显示「有新内容 N 条」按钮。
-- 不打断交互：不使用 `innerHTML` 重建容器，不移动无关节点；文字仅在变化时写入，尽量不破坏划词/点击。
-- 数据源：`local`（同源 API）/ `remote`（静态 JSON）。remote 依次尝试 `<base>/rounds/<round_id>/current.json`、`<base>/current.json`（`<base>` 本身以 `.json` 结尾则直接用）。
+- 顶部主导航依次进入「排谷现场」「开团准备」「结算试算」「复盘」。点击左上角的「排谷」返回导航页。
+- 右上角「工具」可进入系统设置、消息模拟器、管理概览，或直达结算页中的下单表。修改 API 地址会重新载入当前页，请先保存编辑。
+- 排谷现场在桌面上并排显示排位和消息。宽度不超过 860px 时，点「排位表」「消息流」「名单 / 状态」切换面板。排位表左侧固定款式，横向滑动可查看后续各盒。
+- 主题初始跟随系统，手动切换后保存在 `paigu.theme`。导航和轮次状态使用 `GET /api/workflow`，每 5 秒刷新一次。
 
-## 管理面板
+## 排谷现场
 
+- 按商品切换排位表。每行对应一个款式，每列对应一盒。「—」表示当前快照未返回该格，实际空位、锁位和预留位单独标注。
+- 默认每 5 秒轮询 `GET /api/display?since=<lastSeq>&generation=<generation>`。`since` 取已收到的最大消息序号，`generation` 变化时用返回的消息替换旧列表。页面按商品、款式、盒号和位置复用单元格，更新并高亮变化格。沿用其他轮次的排位时，页首显示来源轮次。
+- 首次打开消息流时定位到最新消息。向上翻阅时保留阅读位置，点击「有新内容」回到底部。
+- 在「工具」中切换数据源。本机消息日志仅在本机模式下加载，修改或删除消息将触发重算。
+- 数据源：`local`（本机 API）/ `remote`（静态 JSON）。remote 依次尝试 `<base>/rounds/<round_id>/current`、`<base>/current`（`<base>` 本身以 `.json` 结尾则直接用）。
+
+## 开团准备和系统设置
+
+- 在「开团准备」中创建、检查或切换轮次，编辑商品和阶段时间窗。手机上按款式分组编辑。接入、成员和展示配置在「系统设置」中。
 - `GET /api/config` 载入 → 编辑 → `PUT /api/config`（带 `revision`）；HTTP 409 显示冲突提示，需「重新载入」后再编辑。
 - 「从磁盘重载」= `POST /api/config/reload`。
 - 商品编辑器：items / variants 增删改（`item_id/name/kind/aliases`，variant `variant_id/name/capacity/aliases`）。
-- 时段窗口：`datetime-local` ↔ `priority_window.start_ms/end_ms`（本地时区，end 独占）。
+- 时段窗口：`datetime-local` ↔ `priority_window.start_ms/end_ms`（按本地时区填写，结束时刻不包含在内）。
 - 「拉取群成员」= `POST /api/members/refresh`，再 `GET /api/members` 渲染；昵称按 POLICY §2 去括号备注展示。
 
 ## 模拟器
 
-- 身份来自 `GET /api/members`（真实群成员子集，失败回退 DESIGN §8 内置子集）；支持「＋ 新建/自定义身份」（`user_id/nickname/is_admin/是否预存`）。
-- 时间偏移格式 `±DD HH MM SS`（可省略高位：`MM SS`、`SS` 亦可）；只作为该消息的 `offset_ms` 提交，服务器「现在」不变（POLICY §6）。
-- 发送 `POST /api/sim/message`，转录记录 `outcome` 与 `version`，并即时刷新排位；`Ctrl/Cmd+Enter` 快捷发送。
-- 「重置模拟会话」= `POST /api/sim/reset`。
+- 身份来自 `GET /api/members`，也可选择「＋ 新建占位身份」。
+- 时间偏移 `±DD HH MM SS` 只改变本条 OneBot 消息的 `time` 字段。
+- 点击发送或按 `Ctrl/Cmd+Enter`，页面通过 WebSocket 把消息送到 Gateway，随后轮询处理结果和排位。
+- 「重置模拟会话」调用 `POST /api/sim/reset`，会清空所连接服务的实时排位。请在独立演示实例操作。
 
-## 重放步进（`replay.html`，路由 `/replay`）
+## 复盘（`replay.html`，路由 `/replay`）
 
-- **数据源（二选一，本页选静态文件）**：默认 `fetch('replay_view.json')`（与页面同目录，可选），失败时回退到 `replay.js` 内嵌的占位示例；也可用「载入 JSON」选择任意 `replay_view.json`。**不从 `/api/display` 增量构造 steps**（`/api/display?since=` 只给最近一次 `changed` 且缓存有限，无法稳定还原逐步累积态）。schema 见旧 `viewer/README.md`（已随 `viewer/` 删除，字段：`items/messages/steps/who_whats/expected`）。
-- **复用**：表格视图直接调用 `common.js` 的 `createBoardRenderer(host, { persistent: true })`（`persistent` 让高亮保持到下一步，而非 3s 淡出），并把 replay 的 `steps[].board`/`changed` 经 `normalizeBoard`/`normalizeChanged` 转成渲染器输入；差异高亮图标+颜色+边框沿用 `display.css`（`changed-new/release/成员32/tail/admin`）。`persistent` 仅在重放页启用，展示页行为不变。
-- **视图**：表格（累积排位 + 本步差异）、列视图（列=消息，行=商品/变体）、Mermaid（商品→变体→用户，当前步变更节点/边高亮）。
+- **数据源**：页面默认读取 [replay_view.json](./replay_view.json)，失败时回退到内嵌示例。可用「载入 JSON」打开同格式的文件，至少需要 `items` 和 `steps` 两个数组。
+- **差异高亮**：重放页调用 `createBoardRenderer(host, { persistent: true })` 让高亮保持到下一步。`changed-move` 标出自动前移（↷）或规则重算（↻），对应样式见 `display.css`。
+- **视图**：表格（累积排位 + 本步差异）、列视图（列=消息，行=商品/变体）、Mermaid（由 `shell.js` 在本地绘制商品、变体和用户的关系）。
 - **交互**：首/上/播放/下/末 + `←/→/空格/Home/End`；点单元格反查「最后一次修改该格」的步并聚焦；点消息/列头跳到该步；底部 who-whats 可折叠；存在 `expected` 时显示 PASS/FAIL 核对条。
-
-## 降级约定
-
-- 所有 `fetch` 带 8s 超时与错误分类（网络 / HTTP 状态）。
-- 配置、成员、展示数据任一失败都不抛到控制台导致崩溃；页面显示中文横幅并自动重试。
-- `web/**` 仅前端；不修改 `src/llm/**`、`src/gateway/**`、`src/settings.rs`、`simulation-corpus/**`；`/replay` 静态路由由 `src/api/mod.rs` 提供。
-
-## 工作流外壳与双色主题（2026-09-24 重做）
-
-新增三个共享文件（6 页统一）：
-
-| 文件 | 说明 |
-|---|---|
-| `theme.css` | 设计 token：`:root`（浅色） + `[data-theme="dark"]`（深色），并覆盖 display/replay/settlement 中的硬编码浅色 |
-| `app.css` | 外壳/Stepper/KPI/响应式与组件皮肤 |
-| `shell.js` | 统一外壳：品牌 + **工作流 Stepper** + 状态徽标（API / NapCat `clients` / `version` / `locked` / 阶段）+ 主题切换（持久化 `paigu.theme`，首绘前生效防闪烁）+ `/api/workflow` 轮询（5s）+ 移动端底部阶段 Tab + 面板切换 |
-
-- **流程来源**：只读 `GET /api/workflow`（阶段 `phase`/`phase_label`、`locked`、`version`、`claims`、`gateway.bound_addr`、`settlement_configured`、`priority_window`）。
-- **Stepper 五步**：`开团→admin` · `排谷→/ 与 sim` · `结算→settlement` · `下单/锁定→settlement#order` · `复盘→replay`；`phase=null`（未配置阶段）时显示「阶段未配置」并高亮「排谷」。
-- **响应式**：`≥1200` 桌面多列；`768–1199` 平板（Stepper 可横滚）；`<768` 移动（底部阶段 Tab + 单列 + 吸附操作条）。
-- **图标**：全部内联 SVG；**零新增依赖**（replay 的 Mermaid 视图由 `shell.js` 内置的 Mermaid-lite 渲染，不再依赖 CDN）。
-- 页面脚本（`display.js`/`admin.js`/`sim.js`/`replay.js`/`settlement.js`）**未改数据契约**，所有既有 `id`/`class` 保留。

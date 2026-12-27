@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -125,8 +125,18 @@ pub struct ReplayResult {
     pub outcomes: Vec<ReplayOutcome>,
     pub events: Vec<EventEnvelope>,
     pub diff: ReplayDiff,
+    #[serde(skip)]
+    pub(crate) resume: ResumeState,
     #[serde(default)]
     pub settlement: Option<SettlementConfig>,
+}
+
+/// 仅供显式恢复现场使用，不写进回放响应或快照。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ResumeState {
+    pub seen: HashSet<String>,
+    pub eligibilities: Vec<Eligibility>,
+    pub locked: bool,
 }
 
 /// 从持久化消息日志重放（C2）：复用与实时同一条规则解析器 + 校验层 + 分配引擎。
@@ -136,7 +146,8 @@ pub async fn replay(
     overrides: ReplayOverrides,
 ) -> anyhow::Result<ReplayResult> {
     let records = store.read_all(&base.round.round_id).await?;
-    let parse_overrides = load_parse_overrides(store, &base.round.round_id).await;
+    let parse_overrides =
+        collect_parse_overrides(&store.parse_override_events(&base.round.round_id)?);
     replay_messages_with_parse(base, &records, overrides, &parse_overrides).await
 }
 
@@ -147,19 +158,6 @@ pub async fn replay_messages(
     overrides: ReplayOverrides,
 ) -> anyhow::Result<ReplayResult> {
     replay_messages_with_parse(base, records, overrides, &HashMap::new()).await
-}
-
-/// §U7：读取轮次事件日志中的 `ParseOverride`，建立 `message_id → 修正解析` 映射。
-async fn load_parse_overrides(store: &MessageLog, round_id: &str) -> HashMap<String, ParsedMessage> {
-    let raw = match store.read_raw_events(round_id, 0).await {
-        Ok(raw) => raw,
-        Err(_) => return HashMap::new(),
-    };
-    let events: Vec<EventEnvelope> = raw
-        .into_iter()
-        .filter_map(|value| serde_json::from_value(value).ok())
-        .collect();
-    collect_parse_overrides(&events)
 }
 
 /// 从内存消息列表重放，并消费给定的 `ParseOverride` 映射。
@@ -190,12 +188,14 @@ async fn replay_messages_with_parse(
         board: computed.board,
         outcomes: computed.outcomes,
         events: computed.events,
+        resume: computed.resume,
         diff,
         settlement: overrides.settlement,
     })
 }
 
 struct Computation {
+    resume: ResumeState,
     messages: Vec<ReplayMessageView>,
     outcomes: Vec<ReplayOutcome>,
     events: Vec<EventEnvelope>,
@@ -232,28 +232,56 @@ async fn compute(
     ordered.sort_by_key(|r| (r.timestamp_ms, r.seq));
 
     let mut events: Vec<EventEnvelope> = Vec::new();
-    let mut eligibilities: Vec<Eligibility> = Vec::new();
+    let mut resume = ResumeState::default();
     let mut messages = Vec::with_capacity(ordered.len());
     let mut outcomes = Vec::with_capacity(ordered.len());
     let mut latest_ts: i64 = 0;
 
     for rec in ordered {
         latest_ts = latest_ts.max(rec.timestamp_ms);
-        let processed = process_one(
-            cfg,
-            rec,
-            &items,
-            &round_contexts,
-            &validator,
-            parse_overrides,
-            &display_names,
-        )
-        .await;
+        let processed =
+            if rec.routed.eq_ignore_ascii_case("drop") || rec.routed.starts_with("drop:") {
+                skipped("Dropped", "非白名单/Drop")
+            } else if rec.status == "Duplicate"
+                || (!rec.message_id.is_empty()
+                    && !resume
+                        .seen
+                        .insert(format!("{}::{}", rec.group_id, rec.message_id)))
+            {
+                skipped("Duplicate", "重复 message_id，已按幂等忽略")
+            } else if rec.is_admin && rec.routed == "admin" && rec.status == "Applied" {
+                // 只恢复当时确实执行过的锁定状态，不再次执行命令或导出文件。
+                match rec.detail.as_str() {
+                    "已锁定" => resume.locked = true,
+                    "已开团（解锁）" => resume.locked = false,
+                    _ => {}
+                }
+                skipped("Applied", &rec.detail)
+            } else if resume.locked && !rec.text.trim().starts_with('/') {
+                skipped("Rejected", "已锁定，不再接受排/撤/改")
+            } else {
+                process_one(
+                    cfg,
+                    rec,
+                    &items,
+                    &round_contexts,
+                    &validator,
+                    parse_overrides,
+                    &display_names,
+                )
+                .await
+            };
 
         if !processed.events.is_empty() {
-            if processed.priority_claim && !eligibilities.iter().any(|e| e.user_id.0 == rec.user_id)
+            if processed.priority_claim
+                && !resume
+                    .eligibilities
+                    .iter()
+                    .any(|e| e.user_id.0 == rec.user_id)
             {
-                eligibilities.push(priority_eligibility(&round_id, &rec.user_id));
+                resume
+                    .eligibilities
+                    .push(priority_eligibility(&round_id, &rec.user_id));
             }
             events.extend(processed.events);
         }
@@ -281,11 +309,13 @@ async fn compute(
     }
 
     let mut board =
-        rebuild_allocation_snapshot(&items, &events, &eligibilities, &display_names);
+        rebuild_allocation_snapshot(&items, &events, &resume.eligibilities, &display_names);
+    board.round_id = round_id;
     board.generated_at = DateTime::<Utc>::from_timestamp_millis(latest_ts).unwrap_or_else(Utc::now);
     let version = board.version;
 
     Computation {
+        resume,
         messages,
         outcomes,
         events,
@@ -327,10 +357,6 @@ async fn process_one(
     let (identity, _) = crate::parser::normalize::clean_nickname(&rec.nickname);
     // U4：人名优先 CN（已由 `compute` 解析），回退昵称。
     let cn = display_names.get(&UserId(rec.user_id.clone()));
-
-    if rec.routed.eq_ignore_ascii_case("drop") {
-        return skipped("Dropped", "非白名单/Drop");
-    }
 
     if !policy::member_allowed(
         &cfg.gateway.whitelist_members,

@@ -1,21 +1,21 @@
 :root {
   color-scheme: light;
-  --bg: #eef2f7;
+  --bg: #f3f6f5;
   --panel: #ffffff;
-  --panel-2: #f7f9fc;
-  --panel-3: #edf1f7;
-  --border: #dee5ee;
-  --border-strong: #c4cfdd;
-  --text: #0f1b2d;
-  --muted: #566173;
-  --faint: #7b8698;
-  --accent: #2563eb;
-  --accent-2: #1d4ed8;
-  --accent-soft: #e8f0fe;
+  --panel-2: #f5f8f7;
+  --panel-3: #edf3f1;
+  --border: #dce6e3;
+  --border-strong: #baccc7;
+  --text: #152f3c;
+  --muted: #536c75;
+  --faint: #687e84;
+  --accent: #086f5b;
+  --accent-2: #045847;
+  --accent-soft: #e1f5ee;
   --on-accent: #ffffff;
-  --ok: #15803d;
-  --ok-soft: #e7f6ec;
-  --ok-border: #b7e0c4;
+  --ok: #087059;
+  --ok-soft: #e2f6ee;
+  --ok-border: #bce7d9;
   --warn: #b45309;
   --warn-soft: #fdf3e3;
   --warn-border: #ecd0a0;
@@ -25,8 +25,8 @@
   --info: #0369a1;
   --info-soft: #e0f2fe;
   --info-border: #bae6fd;
-  --filled: #eef4ff;
-  --filled-border: #b9cdf5;
+  --filled: #e1f5ee;
+  --filled-border: #b9e9db;
   --locked: #f4ecff;
   --locked-border: #cbb3ef;
   --reserved: #fff3d6;
@@ -35,33 +35,33 @@
   --tail-soft: #ede9fe;
   --admin: #0ea5e9;
   --admin-soft: #e0f2fe;
-  --empty-mark: #c2c9d1;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  --shadow-sm: 0 3px 10px rgba(18, 53, 46, .025);
   --shadow-md: 0 8px 24px rgba(16, 24, 40, .10), 0 2px 6px rgba(16, 24, 40, .06);
-  --ring: 0 0 0 3px rgba(37, 99, 235, .22);
-  --radius: 12px;
+  --ring: 0 0 0 3px rgba(8, 111, 91, .22);
+  --radius: 16px;
   --radius-sm: 8px;
   --radius-lg: 16px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --font: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --tabbar-h: 58px;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --pad: 22px;
+  --gap: 20px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #080d17;
-  --panel: #111a2b;
-  --panel-2: #0d1523;
-  --panel-3: #182238;
-  --border: #243049;
-  --border-strong: #35445f;
-  --text: #e9eff8;
-  --muted: #a5b2c6;
-  --faint: #8592a8;
-  --accent: #7aa8ff;
-  --accent-2: #a8c5ff;
-  --accent-soft: #182741;
-  --on-accent: #06101f;
+  --bg: #0d1c20;
+  --panel: #14282d;
+  --panel-2: #102226;
+  --panel-3: #21393e;
+  --border: #284246;
+  --border-strong: #3f6063;
+  --text: #edf6f3;
+  --muted: #aac3c4;
+  --faint: #92adad;
+  --accent: #76dfbf;
+  --accent-2: #93efd1;
+  --accent-soft: #183e38;
+  --on-accent: #0b2823;
   --ok: #5fd48a;
   --ok-soft: #10281c;
   --ok-border: #2b6a44;
@@ -74,8 +74,8 @@
   --info: #7cc4ff;
   --info-soft: #0e2537;
   --info-border: #28516e;
-  --filled: #17233c;
-  --filled-border: #31518a;
+  --filled: #193f39;
+  --filled-border: #2e655b;
   --locked: #241b3d;
   --locked-border: #4b3a78;
   --reserved: #33280f;
@@ -84,45 +84,10 @@
   --tail-soft: #241b3d;
   --admin: #67c8ff;
   --admin-soft: #0e2a3b;
-  --empty-mark: #41506b;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .45);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, .55);
-  --ring: 0 0 0 3px rgba(122, 168, 255, .28);
+  --ring: 0 0 0 3px rgba(118, 223, 191, .28);
 }
-
-html, body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font);
-}
-
-body {
-  -webkit-font-smoothing: antialiased;
-}
-
-a { color: var(--accent); }
-
-button.primary,
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-button.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
-
-button.danger {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--on-accent);
-}
-
-input, select, textarea {
-  background: var(--panel);
-  color: var(--text);
-}
-
-input::placeholder, textarea::placeholder { color: var(--faint); }
 
 .status-badge { background: var(--panel-2); }
 .status-badge.ok { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
@@ -133,11 +98,11 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
 .banner { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
 .banner.bad { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
 
-.cell.empty::after { color: var(--empty-mark); }
 .cell .badge { background: var(--accent); color: var(--on-accent); }
 
 .msg .st.applied, .msg .st.ok { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
-.msg .st.rejected, .msg .st.reject, .msg .st.needconfirm { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+.msg .st.needconfirm { background: var(--warn-soft); color: var(--warn); }
+.msg .st.rejected, .msg .st.reject { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .msg .st.ignored, .msg .st.ignore { background: var(--panel-2); }
 
 .turn .out.applied, .turn .out.ok { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }

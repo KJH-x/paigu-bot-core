@@ -5,18 +5,20 @@ use serde_json::{json, Value};
 use crate::domain::claim::Eligibility;
 use crate::domain::event::EventEnvelope;
 use crate::domain::snapshot::AllocationSnapshot;
+use crate::replay::session::ReplayResult;
 
 use super::Pipeline;
 
 #[derive(Default)]
 pub(super) struct State {
+    // 事件数相同的两次重算也可能有完全不同的消息和排位。
+    generation: u64,
     pub(super) events: Vec<EventEnvelope>,
     pub(super) messages: Vec<MessageRecord>,
     pub(super) seen: HashSet<String>,
     pub(super) eligibilities: Vec<Eligibility>,
     pub(super) display: std::collections::HashMap<String, String>,
     pub(super) identity: std::collections::HashMap<String, String>,
-    pub(super) seq: i64,
     pub(super) version: i64,
     pub(super) snapshot: Option<AllocationSnapshot>,
     /// 管理员 `/锁位` `/结团` 后为 true，不再接受排/撤/改（`/开团` 解锁）。
@@ -33,9 +35,44 @@ pub(super) struct MessageRecord {
 
 impl Pipeline {
     pub async fn reset(&self) {
-        crate::messages::reset_seq();
+        self.replace_state(State::default()).await;
+    }
+
+    async fn replace_state(&self, mut next: State) {
         let mut state = self.state.lock().await;
-        *state = State::default();
+        next.generation = state.generation + 1;
+        *state = next;
+    }
+
+    pub(crate) async fn restore(&self, result: ReplayResult) {
+        let mut next = State {
+            events: result.events,
+            seen: result.resume.seen,
+            eligibilities: result.resume.eligibilities,
+            locked: result.resume.locked,
+            version: result.version,
+            snapshot: Some(result.board),
+            ..State::default()
+        };
+        let mut last_seq = 0;
+        for m in result.messages {
+            last_seq = last_seq.max(m.seq);
+            if m.status == "Dropped" {
+                continue;
+            }
+            let (identity, display) = crate::parser::normalize::clean_nickname(&m.nickname);
+            next.identity.insert(m.user_id.clone(), identity);
+            next.display.insert(m.user_id, display);
+            next.messages.push(MessageRecord {
+                seq: m.seq,
+                display: m.nickname,
+                text: m.text,
+                status: m.status,
+                detail: m.detail,
+            });
+        }
+        crate::messages::advance_seq(last_seq);
+        self.replace_state(next).await;
     }
 
     pub async fn board(&self) -> (i64, Value) {
@@ -48,9 +85,13 @@ impl Pipeline {
         (state.version, snapshot)
     }
 
-    pub async fn messages_since(&self, since: i64) -> Vec<Value> {
+    pub async fn messages_since(&self, since: i64, generation: Option<u64>) -> (u64, Vec<Value>) {
         let state = self.state.lock().await;
-        state
+        let since = match generation {
+            Some(old) if old != state.generation => 0,
+            _ => since,
+        };
+        let messages = state
             .messages
             .iter()
             .filter(|m| m.seq > since)
@@ -63,7 +104,8 @@ impl Pipeline {
                     "detail": m.detail,
                 })
             })
-            .collect()
+            .collect();
+        (state.generation, messages)
     }
 
     pub async fn who_whats(&self) -> Vec<Value> {

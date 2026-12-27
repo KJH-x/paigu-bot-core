@@ -48,15 +48,22 @@
     return node;
   }
 
-  function inputEl(type, value, placeholder, onInput, listId) {
+  function field(control, title) {
+    var label = el('label', 'amount-field');
+    label.appendChild(el('span', 'hint', title));
+    label.appendChild(control);
+    return label;
+  }
+
+  function inputEl(type, value, title, onInput, listId, min) {
     var inp = document.createElement('input');
     inp.type = type;
     inp.value = value == null ? '' : value;
-    if (placeholder) inp.placeholder = placeholder;
     if (listId) inp.setAttribute('list', listId);
-    if (type === 'number') inp.step = 'any';
+    if (type === 'number') inp.step = min == null ? 'any' : '1';
+    if (min != null) inp.min = min;
     inp.addEventListener('input', function () { onInput(inp.value); });
-    return inp;
+    return field(inp, title);
   }
 
   function selectEl(options, value, onChange) {
@@ -69,7 +76,7 @@
     });
     sel.value = value;
     sel.addEventListener('change', function () { onChange(sel.value); });
-    return sel;
+    return field(sel, '类型');
   }
 
   function buttonEl(text, cls, onClick) {
@@ -87,7 +94,7 @@
   }
 
   function setRev() {
-    $('rev-badge').textContent = 'revision ' + (state.revision == null ? '—' : state.revision);
+    $('rev-badge').textContent = '配置 v' + (state.revision == null ? '—' : state.revision);
   }
 
   function showBanner(msg, bad) {
@@ -156,10 +163,10 @@
     if (!list.length) { host.appendChild(el('div', 'hint', '暂无调价条目')); return; }
     list.forEach(function (entry, i) {
       var row = el('div', 'cfg-row');
-      row.appendChild(inputEl('text', entry.item_id, 'item_id', function (v) {
+      row.appendChild(inputEl('text', entry.item_id, '商品标识', function (v) {
         entry.item_id = v.trim(); scheduleEval();
       }, 'item-ids'));
-      row.appendChild(inputEl('text', entry.variant_id || '', 'variant_id(可空)', function (v) {
+      row.appendChild(inputEl('text', entry.variant_id || '', '款式标识（可选）', function (v) {
         entry.variant_id = v.trim() ? v.trim() : null; scheduleEval();
       }, 'variant-ids'));
       row.appendChild(selectEl([['AdjustBy', '原价加减'], ['SetFinal', '直设调后价']], entry.mode, function (v) {
@@ -182,22 +189,22 @@
     if (!list.length) { host.appendChild(el('div', 'hint', '暂无折扣条目')); return; }
     list.forEach(function (entry, i) {
       var row = el('div', 'cfg-row');
-      row.appendChild(inputEl('text', entry.rule_id, 'rule_id', function (v) {
+      row.appendChild(inputEl('text', entry.rule_id, '规则名', function (v) {
         entry.rule_id = v.trim(); scheduleEval();
       }));
       row.appendChild(selectEl([['Threshold', '满减'], ['WholeOrder', '全单']], entry.kind, function (v) {
         entry.kind = v; scheduleEval();
       }));
-      row.appendChild(inputEl('number', entry.amount ? entry.amount / 100 : '', '减额(元)', function (v) {
+      row.appendChild(inputEl('number', entry.amount != null ? entry.amount / 100 : '', '减额(元)', function (v) {
         entry.amount = toCents(v); scheduleEval();
       }));
-      row.appendChild(inputEl('number', entry.threshold != null ? entry.threshold / 100 : '', '门槛(元,满减)', function (v) {
+      row.appendChild(inputEl('number', entry.threshold != null ? entry.threshold / 100 : '', '满减门槛（元）', function (v) {
         entry.threshold = v.trim() === '' ? null : toCents(v); scheduleEval();
       }));
       row.appendChild(inputEl('number', entry.ratio_ppm != null ? entry.ratio_ppm / 10000 : '', '折扣率(%)', function (v) {
         entry.ratio_ppm = v.trim() === '' ? null : Math.round(parseFloat(v) * 10000); scheduleEval();
       }));
-      row.appendChild(inputEl('number', entry.shares, '份数n(-1=全部)', function (v) {
+      row.appendChild(inputEl('number', entry.shares, '份数', function (v) {
         entry.shares = v.trim() === '' ? -1 : intOf(v, -1); scheduleEval();
       }));
       row.appendChild(buttonEl('删除', 'small danger', function () {
@@ -238,26 +245,24 @@
     if (!list.length) { host.appendChild(el('div', 'hint', '暂无特典档位')); return; }
     list.forEach(function (entry, i) {
       var row = el('div', 'cfg-row');
-      row.appendChild(inputEl('text', entry.tier_id, 'tier_id', function (v) {
+      row.appendChild(inputEl('text', entry.tier_id, '档位标识', function (v) {
         entry.tier_id = v.trim(); scheduleEval();
       }));
-      row.appendChild(inputEl('number', entry.threshold ? entry.threshold / 100 : '', '门槛(元)', function (v) {
+      row.appendChild(inputEl('number', entry.threshold != null ? entry.threshold / 100 : '', '门槛(元)', function (v) {
         entry.threshold = toCents(v); scheduleEval();
       }));
       row.appendChild(inputEl('text', entry.gift_name, '特典名', function (v) {
         entry.gift_name = v; scheduleEval();
       }));
-      row.appendChild(inputEl('number', entry.unit_price ? entry.unit_price / 100 : '', '特典价(元)', function (v) {
+      row.appendChild(inputEl('number', entry.unit_price != null ? entry.unit_price / 100 : '', '特典价(元)', function (v) {
         entry.unit_price = toCents(v); scheduleEval();
       }));
-      var claimedInput = inputEl('number', entry.claimed, '认购数 claimed', function (v) {
+      var claimedInput = inputEl('number', entry.claimed, '认购数', function (v) {
         entry.claimed = Math.max(0, intOf(v, 0));
         delete entry.__claimedMissing;
         refreshClaimedWarn();
         scheduleEval();
-      });
-      claimedInput.min = '0';
-      claimedInput.step = '1';
+      }, null, 0);
       row.appendChild(claimedInput);
       row.appendChild(buttonEl('删除', 'small danger', function () {
         state.config.gift_tiers.splice(i, 1); renderConfig(); scheduleEval();
@@ -329,10 +334,10 @@
     });
     row.appendChild(handle);
 
-    row.appendChild(inputEl('text', line.item_id, 'item_id', function (v) {
+    row.appendChild(inputEl('text', line.item_id, '商品标识', function (v) {
       line.item_id = v.trim(); scheduleEval();
     }, 'item-ids'));
-    row.appendChild(inputEl('text', line.variant_id || '', 'variant', function (v) {
+    row.appendChild(inputEl('text', line.variant_id || '', '款式标识', function (v) {
       line.variant_id = v.trim() ? v.trim() : null; scheduleEval();
     }, 'variant-ids'));
 
@@ -340,11 +345,10 @@
       line.qty = Math.max(0, intOf(v, 0));
       row.querySelector('.line-total').textContent = totalText(line);
       scheduleEval();
-    });
-    qty.min = '0';
+    }, null, 0);
     row.appendChild(qty);
 
-    row.appendChild(inputEl('number', line.unit_price_cents ? line.unit_price_cents / 100 : '', '单价(元)', function (v) {
+    row.appendChild(inputEl('number', line.unit_price_cents != null ? line.unit_price_cents / 100 : '', '单价(元)', function (v) {
       line.unit_price_cents = toCents(v);
       row.querySelector('.line-total').textContent = totalText(line);
       scheduleEval();
@@ -499,7 +503,7 @@
       warn.className = 'banner show';
       warn.textContent = '提示：' + messages.join('；');
     } else {
-      warn.className = 'banner show';
+      warn.className = 'banner show ok';
       warn.textContent = '校验通过：Σ 减均后商品总价 + G = B，且 D = C − B + G。';
     }
   }
@@ -530,7 +534,7 @@
     if (!lines.length) { host.appendChild(el('div', 'empty', '无逐行明细')); return; }
     var tbl = document.createElement('table');
     tbl.className = 'gift-list-table';
-    tbl.innerHTML = '<thead><tr><th>下单包</th><th>item_id</th><th>variant</th><th>数量</th><th>标价(元)</th><th>标价合计(元)</th><th>减均(元)</th><th>减均后合计(元)</th><th>减均后单价(元)</th></tr></thead>';
+    tbl.innerHTML = '<thead><tr><th>下单包</th><th>商品标识</th><th>款式标识</th><th>数量</th><th>标价(元)</th><th>标价合计(元)</th><th>减均(元)</th><th>减均后合计(元)</th><th>减均后单价(元)</th></tr></thead>';
     var tbody = document.createElement('tbody');
     lines.forEach(function (l) {
       var tr = document.createElement('tr');
@@ -622,7 +626,7 @@
     });
     apply.classList.add('apply');
     body.appendChild(apply);
-    body.appendChild(el('div', 'note', '方案由 T5 planner（DFS/回溯）产出；包名为自动生成，可在表内继续拖拽调整。'));
+    body.appendChild(el('div', 'note', '应用后可在下单表中拖动商品调整分包。'));
   }
 
   function loadSample() {
@@ -653,13 +657,13 @@
   function fromAllocation() {
     P.post('/api/settlement/from-allocation', {}).then(function (res) {
       if (res.empty || !res.order_table || !res.order_table.packages.length) {
-        showBanner('当前排位为空，无法生成下单表。可先用模拟器产生排位，或载入占位示例。', true);
+        showBanner('当前排位为空，无法生成下单表。可先用模拟器产生排位，或载入示例。', true);
         return;
       }
       state.table = res.order_table;
       renderOrderTable();
       evaluate(true);
-      P.toast('已从当前排位生成 ' + state.table.packages.length + ' 个包（单价默认 0，可在表内编辑）', 'ok');
+      P.toast('已生成 ' + state.table.packages.length + ' 个包，请核对标价和试算结果中的调后价', 'ok');
     }).catch(function (err) {
       showBanner('生成失败：' + P.errorText(err), true);
     });
@@ -727,14 +731,6 @@
   }
 
   function start() {
-    $('api').value = P.resolveApiBase();
-    $('api').addEventListener('change', function (e) {
-      var v = P.stripSlash(e.target.value);
-      var url = new URL(window.location.href);
-      if (v && v !== P.DEFAULT_API) url.searchParams.set('api', v);
-      else url.searchParams.delete('api');
-      window.location.href = url.toString();
-    });
 
     $('load').addEventListener('click', loadConfig);
     $('save').addEventListener('click', saveConfig);
@@ -771,7 +767,7 @@
     renderConfig();
     renderOrderTable();
     loadMeta();
-    loadConfig();
+    loadConfig().then(window.PAIGU_SHELL.applyHash);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

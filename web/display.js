@@ -11,6 +11,7 @@
     remoteBase: P.resolveRemoteBase(),
     refreshMs: P.INLINE.refreshMs || 5000,
     roundId: P.qs('round') || '',
+    boardRoundId: '',
     version: 0,
     meta: null,
     config: null,
@@ -20,12 +21,15 @@
     status: {},
     timer: null,
     inFlight: false,
+    generation: 0,
+    liveGeneration: null,
+    lastSeq: 0,
     failures: 0,
     loaded: false,
     lastUpdate: 0
   };
 
-  var boardEl, boardEmpty, messagesEl, whoEls, statusEl, boardRenderer, smart;
+  var boardEl, boardEmpty, messagesEl, whoEls, statusEl, boardRenderer, smart, msglog;
 
   function store(key, val) {
     try { window.localStorage.setItem('paigu.display.' + key, val); } catch (e) { /* ignore */ }
@@ -54,7 +58,28 @@
   }
 
   function setRound(title) {
-    if (title) $('round-title').textContent = title;
+    $('round-title').textContent = title || '排谷现场';
+  }
+
+  function showWorkflow(wf) {
+    var local = state.source === 'local';
+    var phase = local && wf ? window.PAIGU_SHELL.phaseText(wf) : '';
+    if (local && wf && wf.phase && !wf.locked) {
+      var now = Date.parse(wf.updated_at);
+      var current = (wf.phases || []).find(function (p) { return now >= p.start_ms && now < p.end_ms; });
+      if (current) phase += ' · ' + window.PAIGU_SHELL.relDay(current.end_ms) + ' 结束';
+    }
+    $('live-phase').textContent = phase;
+    $('live-clients').textContent = local && wf && wf.gateway
+      ? (wf.gateway.clients ? 'NapCat 已连接 · ' + wf.gateway.clients : 'NapCat 未连接') : '';
+    if (local && wf) setRound(wf.title || wf.round_id);
+    showBoardOrigin(wf);
+  }
+
+  function showBoardOrigin(wf) {
+    var active = (wf && wf.round_id) || (state.meta && state.meta.round.round_id);
+    $('board-origin').textContent = state.source === 'local' && active && state.boardRoundId && active !== state.boardRoundId
+      ? '排位来自「' + state.boardRoundId + '」' : '';
   }
 
   function countSlots(items) {
@@ -73,14 +98,18 @@
 
   function renderBoard(items, changeMap) {
     boardRenderer.render(items, changeMap);
-    $('board-count').textContent = items.length ? (items.length + ' 变体 · ' + countSlots(items) + ' 已排') : '';
+    $('board-count').textContent = items.length ? ('共 ' + countSlots(items) + ' 件已排') : '';
     boardEmpty.hidden = items.length > 0;
   }
 
   function createMsg() {
     var el = document.createElement('div');
     el.className = 'msg';
-    el.innerHTML = '<span class="seq"></span><span class="who"></span><span class="txt"></span><span class="st"></span><span class="detail"></span>';
+    el.innerHTML = '<span class="avatar" aria-hidden="true"></span>' +
+      '<div class="byline"><span class="who"></span><span class="seq"></span></div>' +
+      '<span class="txt"></span><span class="st"></span>' +
+      '<details class="detail"><summary>处理详情</summary><span></span></details>';
+    el.__avatar = el.querySelector('.avatar');
     el.__seq = el.querySelector('.seq');
     el.__who = el.querySelector('.who');
     el.__txt = el.querySelector('.txt');
@@ -90,16 +119,20 @@
   }
 
   function updateMsg(node, m) {
+    node.__avatar.textContent = Array.from(String(m.display || '?'))[0];
     var seqText = m.seq != null ? '#' + m.seq : '';
     if (node.__seq.textContent !== seqText) node.__seq.textContent = seqText;
     if (node.__who.textContent !== m.display) node.__who.textContent = m.display;
     if (node.__txt.textContent !== m.text) node.__txt.textContent = m.text;
     var st = m.status || '';
-    if (node.__st.textContent !== st) node.__st.textContent = st;
+    var label = P.statusLabel(st);
+    if (node.__st.textContent !== label) node.__st.textContent = label;
+    node.__st.title = st;
     var stCls = 'st' + (st ? ' ' + String(st).toLowerCase() : '');
     if (node.__st.className !== stCls) node.__st.className = stCls;
     var detail = m.detail || '';
-    if (node.__detail.textContent !== detail) node.__detail.textContent = detail;
+    node.__detail.hidden = !detail;
+    if (node.__detail.lastChild.textContent !== detail) node.__detail.lastChild.textContent = detail;
   }
 
   function renderMessages(incoming, replace, initial) {
@@ -121,6 +154,7 @@
       });
     }
     P.syncKeyedChildren(messagesEl, state.messages, function (m) { return m.key; }, createMsg, updateMsg);
+    $('msg-empty').hidden = !!state.messages.length;
     $('msg-count').textContent = state.messages.length ? state.messages.length + ' 条' : '';
     var added = state.messages.length - prevCount;
     if (initial) smart.scrollToBottom();
@@ -169,6 +203,7 @@
       else if (Array.isArray(v)) text = v.map(function (x) { return typeof x === 'object' ? JSON.stringify(x) : String(x); }).join('、');
       else if (typeof v === 'object') text = JSON.stringify(v);
       else text = String(v);
+      if (typeof v === 'boolean') text = v ? '是' : '否';
       rows.push({ k: keys[i], v: text });
     }
     if (!rows.length) {
@@ -177,7 +212,9 @@
     }
     if (statusEl.__empty) { statusEl.__empty = false; statusEl.textContent = ''; }
     P.syncKeyedChildren(statusEl, rows, function (r) { return r.k; }, createKv, function (node, r) {
-      if (node.__kEl.textContent !== r.k) node.__kEl.textContent = r.k;
+      var titles = { bound_addr: '监听地址', clients: '连接数', last_error: '最近错误', listening: '正在监听',
+        round_id: '轮次标识', title: '轮次名', status: '快照状态', updated_at: '快照时间', warnings: '提醒数' };
+      node.__kEl.textContent = titles[r.k] || r.k;
       if (node.__vEl.textContent !== r.v) node.__vEl.textContent = r.v;
     });
   }
@@ -190,22 +227,33 @@
 
   function applyPayload(payload) {
     if (!payload) return;
+    var replaced = state.liveGeneration != null && payload.generation !== state.liveGeneration;
+    state.liveGeneration = payload.generation;
+    if (replaced) {
+      state.loaded = false;
+      state.lastSeq = 0;
+      smart.reset();
+    }
     if (state.loaded && payload.changed === false && payload.version != null && payload.version === state.version) {
       state.status = P.normalizeStatus(payload);
       renderStatus(state.status);
       return;
     }
+    state.boardRoundId = payload.board && payload.board.round_id;
+    showBoardOrigin(window.PAIGU_SHELL.getState().workflow);
     var nextItems = P.normalizeBoard(payload, state.meta);
-    var changeMap = P.normalizeChanged(payload);
+    var changeMap = state.loaded && payload.version !== state.version ? P.normalizeChanged(payload) : {};
     var auto = P.diffBoardItems(state.items, nextItems);
     for (var k in auto) {
-      if (!changeMap[k]) changeMap[k] = auto[k];
+      if (!changeMap[k] || !changeMap[k].reason) changeMap[k] = auto[k];
     }
     state.items = nextItems;
-    renderBoard(nextItems, changeMap);
+    renderBoard(nextItems, state.loaded ? changeMap : {});
 
     if (payload.messages !== undefined) {
-      renderMessages(P.normalizeMessages(payload), false, !state.loaded);
+      var incoming = P.normalizeMessages(payload);
+      incoming.forEach(function (m) { state.lastSeq = Math.max(state.lastSeq, m.seq || 0); });
+      renderMessages(incoming, replaced, !state.loaded);
     }
 
     if (payload.who_whats !== undefined) {
@@ -225,10 +273,10 @@
 
   function applyRemote(snap) {
     if (!snap) return;
-    var nextItems = P.normalizeBoard(snap, state.meta);
+    var nextItems = P.normalizeBoard(snap);
     var changeMap = P.diffBoardItems(state.items, nextItems);
     state.items = nextItems;
-    renderBoard(nextItems, changeMap);
+    renderBoard(nextItems, state.loaded ? changeMap : {});
 
     if (snap.messages !== undefined) renderMessages(P.normalizeMessages(snap), true, !state.loaded);
     else if (!state.loaded) renderMessages([], true, true);
@@ -246,10 +294,10 @@
       warnings: (snap.warnings || []).length
     };
     renderStatus(state.status);
-    setRound(snap.title);
+    setRound(snap.title || snap.round_id);
     setVersion(snap.version);
     state.loaded = true;
-    $('board-updated').textContent = '快照 ' + (snap.updated_at || '');
+    $('board-updated').textContent = snap.updated_at ? '快照 ' + snap.updated_at : '';
     $('poll-info').textContent = '每 ' + Math.round(state.refreshMs / 1000) + 's 轮询';
   }
 
@@ -261,25 +309,29 @@
 
   function pollOnce() {
     if (state.inFlight) return;
+    var generation = state.generation;
 
     if (state.source === 'remote') {
       if (!state.remoteBase) {
-        showBanner('remote 数据源需要填写 Remote 地址（或在 HTML 内联配置 remoteBaseUrl）。', true);
+        showBanner('请在右上角「工具」中填写远程快照地址。', true);
         setConn('bad', '未配置远程');
         schedule();
         return;
       }
       state.inFlight = true;
       P.loadRemote(state.remoteBase, state.roundId).then(function (snap) {
+        if (generation !== state.generation) return;
         applyRemote(snap);
         state.failures = 0;
         hideBanner();
         setConn('ok', '远程快照');
       }).catch(function (err) {
+        if (generation !== state.generation) return;
         state.failures++;
         showBanner('远程快照加载失败：' + P.errorText(err) + '（重试中…）', true);
         setConn('bad', '远程失败');
       }).then(function () {
+        if (generation !== state.generation) return;
         state.inFlight = false;
         schedule();
       });
@@ -287,16 +339,21 @@
     }
 
     state.inFlight = true;
-    P.get('/api/display?since=' + encodeURIComponent(state.version)).then(function (payload) {
+    var query = '/api/display?since=' + state.lastSeq;
+    if (state.liveGeneration != null) query += '&generation=' + state.liveGeneration;
+    P.get(query).then(function (payload) {
+      if (generation !== state.generation) return;
       applyPayload(payload);
       state.failures = 0;
       hideBanner();
       setConn('ok', 'API 正常');
     }).catch(function (err) {
+      if (generation !== state.generation) return;
       state.failures++;
       showBanner('API 未就绪：' + P.errorText(err) + '。请确认本地服务已在 ' + state.apiBase + ' 运行（自动重试中…）', true);
       setConn('bad', state.failures > 3 ? '离线' : '连接中…');
     }).then(function () {
+      if (generation !== state.generation) return;
       state.inFlight = false;
       schedule();
     });
@@ -304,7 +361,16 @@
 
   function restart(resetVersion) {
     if (resetVersion) {
+      state.generation++;
+      state.inFlight = false;
+      boardEmpty.hidden = true;
+      setConn('', '连接中…');
       state.version = 0;
+      state.lastSeq = 0;
+      state.liveGeneration = null;
+      state.boardRoundId = '';
+      $('board-origin').textContent = '';
+      if (state.source === 'local') msglog.load();
       state.items = [];
       state.messages = [];
       state.whoWhats = [];
@@ -316,6 +382,11 @@
       $('version-badge').textContent = '版本 —';
       $('msg-count').textContent = '';
       $('board-count').textContent = '';
+      $('board-updated').textContent = '';
+      $('ww-count').textContent = '';
+      $('ww-empty').hidden = false;
+      $('msg-empty').hidden = false;
+      renderStatus({});
     }
     if (state.timer) { window.clearTimeout(state.timer); state.timer = null; }
     pollOnce();
@@ -323,7 +394,11 @@
 
   function toggleSourceFields() {
     var remote = state.source === 'remote';
+    $('wf-status').hidden = remote;
+    $('sec-msglog').hidden = remote;
     $('api-wrap').classList.toggle('hidden', remote);
+    setRound(remote ? '远程快照' : state.meta && state.meta.round.title);
+    showWorkflow(window.PAIGU_SHELL.getState().workflow);
     $('remote-wrap').classList.toggle('hidden', !remote);
   }
 
@@ -337,7 +412,7 @@
       if (d.refresh_ms && !P.INLINE.refreshMs) state.refreshMs = d.refresh_ms;
       if (!P.resolveSource() && !readStore('source') && d.data_source) state.source = d.data_source;
       if (!P.resolveRemoteBase() && !readStore('remote') && d.remote_base_url) state.remoteBase = d.remote_base_url;
-      if (state.meta.round && state.meta.round.round_id) state.roundId = state.meta.round.round_id;
+      if (!P.qs('round') && state.meta.round && state.meta.round.round_id) state.roundId = state.meta.round.round_id;
       if (state.meta.round && state.meta.round.title) setRound(state.meta.round.title);
       $('remote').value = state.remoteBase;
       $('source').value = state.source;
@@ -352,21 +427,27 @@
     whoEls = $('who-whats');
     statusEl = $('status');
 
-    boardRenderer = P.createBoardRenderer(boardEl);
+    msglog = window.PAIGU_MSGLOG.create({
+      tbody: 'pf-msg-body', empty: 'pf-msg-empty', info: 'pf-msg-info', refresh: 'pf-msg-refresh',
+      getRevision: function () { return null; },
+      onBanner: function (msg, bad) {
+        if (state.source !== 'local') return;
+        if (msg) showBanner(msg, bad);
+        else hideBanner();
+      },
+      onToast: P.toast
+    });
+    boardRenderer = P.createBoardRenderer(boardEl, { tabs: $('item-tabs') });
+    window.PAIGU_SHELL.onWorkflow(showWorkflow);
     smart = P.createSmartScroll({ container: messagesEl, button: $('new-content'), threshold: 60 });
     renderStatus({});
 
     state.source = P.resolveSource() || readStore('source') || P.INLINE.dataSource || 'local';
-    if (!P.qs('api')) {
-      var storedApi = readStore('api');
-      if (storedApi) state.apiBase = P.stripSlash(storedApi);
-    }
     if (!P.qs('remote')) {
       var storedRemote = readStore('remote');
       if (storedRemote) state.remoteBase = P.stripSlash(storedRemote);
     }
 
-    $('api').value = state.apiBase;
     $('remote').value = state.remoteBase;
     $('source').value = state.source;
     toggleSourceFields();
@@ -375,12 +456,6 @@
       state.source = e.target.value;
       store('source', state.source);
       toggleSourceFields();
-      restart(true);
-    });
-    $('api').addEventListener('change', function (e) {
-      state.apiBase = P.stripSlash(e.target.value) || P.DEFAULT_API;
-      e.target.value = state.apiBase;
-      store('api', state.apiBase);
       restart(true);
     });
     $('remote').addEventListener('change', function (e) {
@@ -399,7 +474,6 @@
     });
 
     loadConfig().then(function () {
-      $('api').value = state.apiBase;
       restart(true);
     });
   }

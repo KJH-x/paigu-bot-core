@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>排谷展示</title>
+  <title>排谷现场 · 排谷</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./display.css" />
   <link rel="stylesheet" href="theme.css" />
@@ -18,48 +18,30 @@
   <script defer src="./display.js"></script>
 </head>
 <body data-page="display">
-  <div class="page">
-    <header class="topbar app-topbar">
-      <div class="shell-row">
-        <a class="brand" href="index.html">
-          <span class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l9-4 9 4-9 4-9-4z"/><path d="M3 7.5v9l9 4 9-4v-9"/><path d="M12 11.5v9"/></svg></span>
-          <span class="brand-text"><b>排谷展示</b><small>工作流向导</small></span>
-        </a>
-        <nav class="stepper" id="wf-stepper" aria-label="工作流步骤"></nav>
-        <div class="wf-status" id="wf-status"></div>
-        <span class="spacer"></span>
-        <label class="row tight" id="api-wrap">
-          <span class="hint">API</span>
-          <input id="api" size="26" placeholder="http://127.0.0.1:21081" />
-        </label>
-        <label class="row tight hidden" id="remote-wrap">
-          <span class="hint">Remote</span>
-          <input id="remote" size="26" placeholder="https://…/rounds/xxx" />
-        </label>
-        <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换主题"></button>
+  <header class="site-header">
+    <label class="field"><span>数据源</span>
+      <select id="source">
+        <option value="local">本机 API</option>
+        <option value="remote">远程快照</option>
+      </select>
+    </label>
+    <label id="remote-wrap" class="field hidden"><span>快照地址</span>
+      <input id="remote" type="url" placeholder="https://…/rounds/xxx" />
+    </label>
+  </header>
+  <main class="page">
+    <section class="hero">
+      <div class="row"><span id="conn-badge" class="status-badge">连接中…</span><span id="live-phase"></span></div>
+      <h1 id="round-title">排谷现场</h1>
+      <div class="hero-meta">
+        <span id="version-badge">版本 —</span>
+        <span id="board-updated"></span>
+        <span id="live-clients"></span>
+        <span id="board-origin"></span>
       </div>
-      <div class="tools-row">
-        <span id="conn-badge" class="status-badge"><span class="dot"></span>连接中…</span>
-        <span id="version-badge" class="status-badge">版本 —</span>
-        <span id="round-title" class="meta"></span>
-        <span class="spacer"></span>
-        <label class="row tight">
-          <span class="hint">数据源</span>
-          <select id="source">
-            <option value="local">local · 本机 API</option>
-            <option value="remote">remote · 静态快照</option>
-          </select>
-        </label>
-        <button id="refresh" class="small">立即刷新</button>
-        <span class="nav-links">
-          <a href="index.html">首页</a>
-          <a href="admin.html">管理</a>
-          <a href="sim.html">模拟器</a>
-        </span>
-      </div>
-    </header>
+    </section>
 
-    <div id="banner" class="banner"></div>
+    <div id="banner" class="banner" role="status"></div>
 
     <div class="col-tabs">
       <button type="button" data-col-target="board">排位表</button>
@@ -67,52 +49,53 @@
       <button type="button" data-col-target="who">名单 / 状态</button>
     </div>
 
-    <div class="grid-3 layout">
+    <div class="live-layout">
       <section class="panel" data-col="board">
         <div class="panel-head">
-          <span>排位表</span>
+          <span>拼团排位</span>
           <span id="board-count" class="hint"></span>
           <span class="spacer"></span>
-          <span id="board-updated" class="hint"></span>
-          <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠">
+          <button id="refresh" class="small" type="button">刷新排位</button>
+          <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠或展开">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
         </div>
         <div class="panel-body">
+          <div id="item-tabs" class="item-tabs" role="group" aria-label="选择商品"></div>
           <div id="board" class="board"></div>
-          <div id="board-empty" class="empty">暂无排位数据</div>
+          <div id="board-empty" class="empty">暂无排位数据，请先在「开团准备」中配置商品。</div>
         </div>
       </section>
 
       <section class="panel" data-col="messages">
         <div class="panel-head">
-          <span>消息流</span>
+          <span>消息动态</span>
           <span id="msg-count" class="hint"></span>
           <span class="spacer"></span>
-          <span class="hint">仅在贴近底部时自动跟随</span>
-          <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠">
+          <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠或展开">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
         </div>
         <div class="panel-body flush">
-          <div id="messages" class="messages"></div>
+          <div id="messages" class="messages" tabindex="0" aria-label="消息动态"></div>
+          <div id="msg-empty" class="empty">暂无消息</div>
           <button id="new-content" class="new-content" hidden></button>
         </div>
       </section>
 
-      <div class="side-stack col-span-2" data-col="who">
+      <div class="live-details" data-col="who">
         <section class="panel">
           <div class="panel-head">
-            <span>Who-Whats</span>
+            <span>认领明细</span>
             <span id="ww-count" class="hint"></span>
             <span class="spacer"></span>
-            <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠">
+            <button class="collapse-btn" data-collapse type="button" aria-expanded="true" title="折叠或展开">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
           </div>
           <div class="panel-body flush" style="max-height:40vh;overflow:auto">
             <table class="who-whats">
-              <thead><tr><th>display</th><th>身份</th><th>明细</th></tr></thead>
+              <thead><tr><th>成员</th><th>身份</th><th>明细</th></tr></thead>
               <tbody id="who-whats"></tbody>
             </table>
             <div id="ww-empty" class="empty">暂无认领记录</div>
@@ -121,7 +104,7 @@
 
         <section class="panel">
           <div class="panel-head">
-            <span>状态</span>
+            <span>连接状态</span>
             <span class="spacer"></span>
             <span id="poll-info" class="hint"></span>
           </div>
@@ -132,48 +115,24 @@
       </div>
     </div>
 
-    <div class="section-title">消息日志<span class="line"></span></div>
     <section class="panel fold-panel collapsed" id="sec-msglog">
       <div class="panel-head">
-        <button type="button" class="collapse-btn" data-collapse aria-expanded="false" title="展开/折叠">消息日志编辑器 <span class="fold-chev">▾</span></button>
+        <button type="button" class="collapse-btn" data-collapse aria-expanded="false" title="展开/折叠">本机消息日志 <span class="fold-chev">▾</span></button>
         <span class="spacer"></span>
         <span id="pf-msg-info" class="hint"></span>
         <button id="pf-msg-refresh" class="small">刷新消息</button>
       </div>
       <div class="panel-body">
-        <div class="hint">编辑文本 / 时间 / 状态后点「保存」调用 PUT /api/messages/:seq（带 revision，改后触发重算）；「删除」调用 DELETE /api/messages/:seq。</div>
+        <div class="hint">修改或删除本机消息会触发重算。请先核对消息序号和时间。</div>
         <div id="pf-msg-empty" class="empty">尚未加载消息</div>
         <div class="table-wrap" style="max-height:46vh;overflow:auto;margin-top:8px">
           <table class="grid">
-            <thead><tr><th>seq</th><th>text</th><th>timestamp（本地）</th><th>status</th><th>操作</th></tr></thead>
+            <thead><tr><th>序号</th><th>消息内容</th><th>本地时间</th><th>状态</th><th>操作</th></tr></thead>
             <tbody id="pf-msg-body"></tbody>
           </table>
         </div>
       </div>
     </section>
-  </div>
-
-  <script>
-    (function () {
-      function start() {
-        if (!window.PAIGU_MSGLOG) return;
-        var P = window.PAIGU;
-        var msglog = window.PAIGU_MSGLOG.create({
-          tbody: 'pf-msg-body', empty: 'pf-msg-empty', info: 'pf-msg-info', refresh: 'pf-msg-refresh',
-          getRevision: function () { return null; },
-          onBanner: function (m, bad) {
-            var b = document.getElementById('banner');
-            if (!b) return;
-            if (!m) { b.className = 'banner'; b.textContent = ''; return; }
-            b.textContent = m; b.className = 'banner show' + (bad ? ' bad' : '');
-          },
-          onToast: function (t, k) { P.toast(t, k); }
-        });
-        msglog.load();
-      }
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-      else start();
-    })();
-  </script>
+  </main>
 </body>
 </html>

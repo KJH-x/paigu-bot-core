@@ -5,23 +5,20 @@
   function $(id) { return document.getElementById(id); }
 
   function start() {
-    var api = $('api');
-    if (api) api.value = P.resolveApiBase();
-
     function render(wf) {
       var host = $('admin-summary');
       if (!host) return;
       if (!wf) { host.textContent = '工作流不可用（API 未连接）。'; return; }
       var gw = wf.gateway || {};
       var rows = [
-        ['round_id', wf.round_id],
-        ['title', wf.title],
-        ['phase', wf.phase == null ? '阶段未配置' : (wf.phase_label || wf.phase)],
-        ['claims', wf.claims],
-        ['version', wf.version],
-        ['clients', gw.clients],
-        ['locked', wf.locked],
-        ['settlement_configured', wf.settlement_configured]
+        ['轮次标识', wf.round_id],
+        ['展示名', wf.title],
+        ['阶段', window.PAIGU_SHELL.phaseText(wf)],
+        ['认领数', wf.claims],
+        ['排位版本', wf.version],
+        ['网关连接数', gw.clients],
+        ['已锁定', wf.locked ? '是' : '否'],
+        ['已设置结算规则', wf.settlement_configured ? '是' : '否']
       ];
       var html = '';
       for (var i = 0; i < rows.length; i++) {

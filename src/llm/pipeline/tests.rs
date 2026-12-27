@@ -216,7 +216,7 @@ async fn rule_claim_success() {
     assert_eq!(outcome.status, "Applied");
     assert!(outcome.reply.unwrap().contains("已记录"));
     assert_eq!(outcome.version, 1);
-    assert!(!pipeline.messages_since(0).await.is_empty());
+    assert!(!pipeline.messages_since(0, None).await.1.is_empty());
 }
 
 #[tokio::test]
@@ -404,6 +404,44 @@ async fn priority_window_rejected() {
         .await;
     assert_eq!(outcome.status, "Rejected");
     assert!(outcome.detail.contains("预存"));
+}
+
+#[tokio::test]
+async fn restore_preserves_priority_deduplication_and_lock_until_unlock() {
+    let mut cfg = base_config();
+    cfg.llm.enabled = false;
+    cfg.gateway.admin_commands_enabled = true;
+    let pipeline = test_pipeline(&cfg, MockClient::ok("{}"));
+    let first = || event("u1", "成员01", "排 通行证 结城理 1", 1_000);
+    pipeline.process(first()).await;
+    pipeline.process(first()).await;
+    pipeline
+        .process(event("prio_user", "成员02", "排 通行证 结城理 1", 2_000))
+        .await;
+    pipeline.process(admin_event("/锁位", 3_000)).await;
+    pipeline
+        .process(event("u3", "成员03", "排 通行证 虎狼丸 1", 4_000))
+        .await;
+
+    let log = pipeline.messages();
+    let result = crate::replay::session::replay(&log, &cfg, ReplayOverrides::default())
+        .await
+        .unwrap();
+    pipeline.restore(result).await;
+    assert_eq!(pipeline.workflow().await["claims"], 2);
+    assert_eq!(pipeline.workflow().await["locked"], true);
+    assert_eq!(pipeline.process(first()).await.status, "Duplicate");
+    pipeline.process(admin_event("/开团", 5_000)).await;
+    let next = pipeline
+        .process(event("u4", "成员04", "排 通行证 结城理 1", 6_000))
+        .await;
+    assert_eq!(next.status, "Applied");
+    assert_eq!(next.version, 3);
+    let (_, board) = pipeline.board().await;
+    assert_eq!(
+        slot_user(&board, "pass_sp", "v_jcl").as_deref(),
+        Some("prio_user")
+    );
 }
 
 #[tokio::test]

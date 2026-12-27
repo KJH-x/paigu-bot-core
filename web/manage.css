@@ -1,19 +1,35 @@
-/* 轮次/商品/设置页（Round · Settings · Admin 入口）新增组件皮肤。
-   仅新增 class，不改动既有规则；沿用 theme.css 的 token。 */
+/* Round library, catalog and system settings */
+#form, .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+#sec-llm { grid-area: 1 / 2 / span 2; }
+#sec-members, #sec-messages, #sec-snapshot { grid-column: 1 / -1; }
+#sec-members .table-scroll { margin-top: 14px; }
+#sec-snapshot .row { gap: 16px; }
+#sec-gateway .split { grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+#phases .row { gap: 10px; background: var(--panel-2); border-radius: 10px; padding: 12px; }
+#phases .row select, #phases .row input { flex: 1 1 190px; }
+#phases .row .hint { flex: 1 1 auto; }
+#phases > .hint { padding: 12px; border-radius: 10px; background: var(--panel-2); }
+#sec-round-basic .split { gap: 0 14px; }
+#rd-id-hint { margin-top: 7px; }
+@media (max-width: 960px) {
+  .settings-grid { grid-template-columns: minmax(0,1fr); }
+  #sec-llm { grid-area: auto; }
+}
 
 /* ---------- 轮次管理 ---------- */
 .round-list { display: grid; gap: 8px; }
 .round-card {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
-  padding: 8px 10px;
+  padding: 14px 16px;
   background: var(--panel-2);
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
 }
-.round-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.round-card.active { border-color: var(--filled-border); background: var(--accent-soft); }
 .round-card .rc-main { flex: 1 1 320px; min-width: 0; }
 .round-card .rc-title { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .round-card .rc-id { font-family: var(--mono); font-size: 12.5px; color: var(--muted); word-break: break-all; }
@@ -21,11 +37,27 @@
 .round-card .rc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .round-card .rc-actions button { white-space: nowrap; }
 .badge-active {
-  font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
   background: var(--accent); color: var(--on-accent, #fff);
 }
-.new-round { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
-.new-round .hint { grid-column: 1 / -1; }
+.new-round {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  align-items: end;
+}
+.new-round .field { margin: 0; }
+#rd-new-btn { min-height: 38px; }
+@media (max-width: 820px) {
+  .new-round { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  .new-round { grid-template-columns: minmax(0, 1fr); }
+  .round-card .rc-actions { gap: 5px; }
+  .rc-actions button.small { padding: 5px 8px; font-size: 12px; }
+}
 .explain {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm, 8px);
@@ -55,17 +87,18 @@
 .kind-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 .kind-tabs .cnt { font-size: 11px; opacity: .8; margin-left: 4px; }
 
-.cat-list { display: grid; gap: 0; }
+.cat-list { display: grid; grid-template-columns: minmax(0, 1fr); }
 
 .cat-item {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--panel-2);
-  padding: 9px 10px;
+  min-width: 0;
+  padding: 15px;
 }
 .cat-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
 .cat-item-head .idx { font-weight: 700; }
-.cat-item-head .derived { font-size: 11.5px; color: var(--muted); }
+.cat-item-head .derived { font-size: 12px; color: var(--accent); }
 .cat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .cat-grid label.field { margin-bottom: 0; }
 .inline-fields { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
@@ -74,10 +107,10 @@
 
 /* 变体表格 */
 .vtable-scroll { max-width: 100%; overflow-x: auto; margin-top: 8px; }
-table.vtable { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 760px; }
+table.vtable { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 860px; }
 table.vtable th, table.vtable td {
   border: 1px solid var(--border);
-  padding: 4px 6px;
+  padding: 7px;
   text-align: left;
   vertical-align: middle;
 }
@@ -129,7 +162,7 @@ table.vtable .vid { font-family: var(--mono); color: var(--muted); white-space: 
 .gap .gap-plus {
   position: relative;
   z-index: 1;
-  width: 26px; height: 22px; border-radius: 8px;
+  width: 26px; height: 22px; min-height: 22px; border-radius: 8px;
   background: var(--accent); color: var(--on-accent, #fff);
   border: none; font-size: 15px; line-height: 1; padding: 0;
   display: none; align-items: center; justify-content: center;
@@ -149,7 +182,7 @@ table.vtable .vid { font-family: var(--mono); color: var(--muted); white-space: 
 }
 .dashed.temp { text-align: left; background: var(--panel-2); margin: 6px 0; }
 .dashed .add-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
-.add-end { margin-top: 12px; cursor: pointer; }
+.add-end { width: 100%; margin-top: 12px; }
 .add-end:hover { border-color: var(--accent); color: var(--accent); }
 .temp-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 
@@ -171,13 +204,6 @@ table.vtable .vid { font-family: var(--mono); color: var(--muted); white-space: 
 .cn-table input.aliases { min-width: 120px; }
 .mono-id { font-family: var(--mono); white-space: nowrap; }
 
-/* 消息日志（排谷界面折叠面板 & 设置页共用） */
-.fold-panel > .panel-head { cursor: pointer; user-select: none; }
-.fold-panel.collapsed > .panel-body { display: none; }
-.fold-chev { transition: transform .18s ease; display: inline-block; }
-.fold-panel.collapsed .fold-chev { transform: rotate(-90deg); }
-
-.status-inline { font-size: 12px; color: var(--muted); }
 .status-inline.busy { color: var(--info, #0369a1); }
 .status-inline.ok { color: var(--ok); }
 .status-inline.bad { color: var(--danger); }
@@ -186,4 +212,36 @@ table.vtable .vid { font-family: var(--mono); color: var(--muted); white-space: 
   .single-row { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr); }
   .single-head { display: none; }
   .single-row .rownum { grid-column: 1; }
+  .single-row .alias-wrap { grid-column: 2 / -1; }
+  .single-row .maxq-cell { grid-column: 2; grid-row: 2; }
+  .single-row .row-actions { grid-column: 3; grid-row: 2; }
+  #sec-snapshot .row > .field { flex-basis: 100% !important; }
+  .cat-item { padding: 10px; }
+  .cat-item-head .spacer { display: none; }
+  .cat-item-head .derived { margin-right: auto; }
+  .cat-grid { grid-template-columns: 1fr 1fr; }
+  .cat-grid .field:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+  .kind-tabs button { flex: 1 0 auto; font-size: 13px; padding: 6px; }
+  table.vtable, table.vtable tbody, table.vtable td { display: block; min-width: 0; }
+  table.vtable thead { display: none; }
+  table.vtable tr {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0, 1fr));
+    align-items: end;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border-strong);
+  }
+  table.vtable td { padding: 0; border: 0; width: auto; }
+  table.vtable td.vid { white-space: normal; grid-column: 1 / 3; align-self: center; }
+  table.vtable td.vname { grid-column: 1 / 3; grid-row: 2; min-width: 0; }
+  table.vtable td:nth-child(6) { grid-row: 2; grid-column: 3; }
+  table.vtable td:nth-child(7) { grid-column: 1 / -1; }
+  table.vtable td:last-child { grid-column: 3; grid-row: 1; justify-self: end; }
+  table.vtable td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); margin-bottom: 4px; }
+  table.vtable input { min-height: 36px; }
+  table.vtable .alias-wrap input { flex: 1 1 115px; min-width: 0; }
+  .cat-item .conflict { display: block; }
+  .cat-grid .field { min-width: 0; }
 }

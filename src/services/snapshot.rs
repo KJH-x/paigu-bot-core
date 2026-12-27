@@ -9,7 +9,7 @@ use crate::replay::session::{self, ReplayOverrides, ReplayResult};
 use crate::settings::AppConfig;
 use crate::snapshot_bundle::SnapshotBundle;
 
-use super::replay::replay_result_json;
+use super::replay;
 use super::ServiceError;
 
 fn default_snapshot_dir(cfg: &AppConfig) -> PathBuf {
@@ -101,6 +101,11 @@ pub struct ImportBody {
 }
 
 pub async fn snapshot_import(state: &ApiState, body: ImportBody) -> Result<Value, ServiceError> {
+    let _guard = if body.apply {
+        Some(state.pipeline.transitions.write().await)
+    } else {
+        None
+    };
     let cfg = state.cfg.get().await;
     if let Some(rev) = body.revision {
         if rev != cfg.revision {
@@ -138,17 +143,24 @@ pub async fn snapshot_import(state: &ApiState, body: ImportBody) -> Result<Value
             .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
         let imported_cfg: AppConfig = serde_json::from_value(bundle.config.clone())
             .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
+        if manifest.round_id != cfg.round.round_id
+            || imported_cfg.round.round_id != manifest.round_id
+        {
+            return Err(ServiceError::BadRequest(
+                "快照与当前轮次不一致，请先切换到快照所属轮次".to_string(),
+            ));
+        }
+        let replayed =
+            session::replay_messages(&imported_cfg, &records, ReplayOverrides::default())
+                .await
+                .map_err(ServiceError::from)?;
         state
             .messages
             .replace_all(&cfg.round.round_id, &records)
             .await
             .map_err(ServiceError::from)?;
-        let replayed =
-            session::replay_messages(&imported_cfg, &records, ReplayOverrides::default())
-                .await
-                .map_err(ServiceError::from)?;
         applied = true;
-        result = Some(replay_result_json(&replayed));
+        result = Some(replay::apply(state, replayed).await);
     }
 
     Ok(json!({
