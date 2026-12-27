@@ -663,7 +663,7 @@
       state.table = res.order_table;
       renderOrderTable();
       evaluate(true);
-      P.toast('已从当前排位生成 ' + state.table.packages.length + ' 个包（单价默认 0，可在表内编辑）', 'ok');
+      P.toast('已生成 ' + state.table.packages.length + ' 个包，请核对标价和试算结果中的调后价', 'ok');
     }).catch(function (err) {
       showBanner('生成失败：' + P.errorText(err), true);
     });

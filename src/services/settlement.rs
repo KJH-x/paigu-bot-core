@@ -21,7 +21,7 @@ use super::ServiceError;
 /// `item_id`/`variant_id`），使 `evaluate` 的「调后价」列反映 C = A + B。
 ///
 /// **仅内存合并，不持久化**。已有同 `(item_id, variant_id)` 的显式定价优先保留，
-/// 以便配置/覆盖中的显式定价仍以显式为准；请求自带 `pricing` 时整体以请求为准（不调用本函数）。
+/// 网页提交未保存的结算规则时，也要补齐未显式定价的款式。
 pub fn merge_catalog_pricing(
     mut config: SettlementConfig,
     round: &RoundSettings,
@@ -92,14 +92,8 @@ pub async fn evaluate_order(
     state: &ApiState,
     body: EvaluateBody,
 ) -> Result<SettlementResult, ServiceError> {
-    let config = match body.config {
-        // 请求显式带 config（含 pricing）→ 以请求为准，不合并目录调价。
-        Some(config) => config,
-        None => {
-            let cfg = state.cfg.get().await;
-            merge_catalog_pricing(cfg.settlement, &cfg.round)
-        }
-    };
+    let cfg = state.cfg.get().await;
+    let config = merge_catalog_pricing(body.config.unwrap_or(cfg.settlement), &cfg.round);
     if let Some(allocation) = &body.allocation {
         let report = check_completeness(&body.order_table, allocation);
         if !report.complete {
@@ -153,10 +147,7 @@ pub async fn plan_order(state: &ApiState, body: PlanBody) -> Result<Value, Servi
     let strategy_name = body.strategy.clone();
     let strategy = parse_strategy(&strategy_name).map_err(ServiceError::BadRequest)?;
     let cfg_now = state.cfg.get().await;
-    let config = match body.config {
-        Some(config) => config,
-        None => merge_catalog_pricing(cfg_now.settlement.clone(), &cfg_now.round),
-    };
+    let config = merge_catalog_pricing(body.config.unwrap_or(cfg_now.settlement), &cfg_now.round);
     // 标价表：请求未带则取「商品目录」（A-4 口径）
     let prices = if body.prices.is_empty() {
         cfg_now.round.to_unit_prices()

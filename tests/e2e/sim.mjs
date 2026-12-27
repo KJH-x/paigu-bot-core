@@ -84,6 +84,10 @@ function startServer(port, cfgPath) {
     env: {
       ...process.env,
       PAIGU_CONFIG_PATH: cfgPath,
+      PAIGU_ROUNDS_DIR: path.join(path.dirname(cfgPath), 'rounds'),
+      PAIGU_MESSAGES_DIR: path.join(path.dirname(cfgPath), 'messages'),
+      PAIGU_EVENTS_DIR: path.join(path.dirname(cfgPath), 'events'),
+      PAIGU_SNAPSHOT_DIR: path.join(path.dirname(cfgPath), 'snapshots'),
       PAIGU_HTTP_PORT: String(port),
       PAIGU_WEB_DIR: path.join(REPO_ROOT, 'web'),
       PAIGU_MEMBERS_SEED_PATH: path.join(path.dirname(cfgPath), 'members.seed.json'),
@@ -360,6 +364,31 @@ function buildCases() {
         assertEq(r.outcome.status, 'Applied', '状态');
         assertEq(firstSlotUser(r.board), TARGET_IDENTITY, '排位表首格');
         await waitBoardFirstCell(page, TARGET_IDENTITY);
+      },
+    },
+    {
+      name: '网页试算和策略对比都带入款式调价，标价保持不变',
+      fn: async (page, ctx) => {
+        await sendViaUI(page, ctx, {
+          identity: TARGET_IDENTITY, offsetText: '+00 00 00 00',
+          text: '排 通行证 结城理 1', expectStatus: 'Applied',
+        });
+        const tab = await page.context().browser().newPage();
+        try {
+          await tab.goto(ctx.base + '/settlement?api=' + encodeURIComponent(ctx.base));
+          await tab.waitForSelector('#sec-discount input');
+          await tab.click('#load-allocation');
+          await tab.waitForSelector('#result-packages tr');
+          const values = await tab.locator('#result-packages tr').first().locator('td').allTextContents();
+          assertEq(values[1], '50.00', '折前价');
+          assertEq(values[2], '45.00', '调后价');
+          const planned = tab.waitForResponse(r => r.url().endsWith('/api/settlement/plan'));
+          await tab.click('#run-plans');
+          const plan = await (await planned).json();
+          assertEq(plan.best_result.packages[0].adjusted_cents, 4500, '策略调后价');
+        } finally {
+          await tab.close();
+        }
       },
     },
     {
